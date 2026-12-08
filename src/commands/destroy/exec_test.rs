@@ -292,6 +292,24 @@ fn a_confirmed_destroy_removes_the_sandbox_and_reports_the_project_as_unmanaged(
         "{}",
         ran.stderr
     );
+    let final_check = ran
+        .stderr
+        .rfind("Waiting for origin to respond.")
+        .required()?;
+    let stopping = ran
+        .stderr
+        .find("Stopping the sandbox before removal.")
+        .required()?;
+    let removing = ran
+        .stderr
+        .find("Removing the existing sandbox.")
+        .required()?;
+    assert!(
+        final_check < stopping && stopping < removing,
+        "{}",
+        ran.stderr
+    );
+    assert!(host.ran(&format!("stop {}", project.sandbox.as_str())));
     assert!(host.removed(project.sandbox.as_str()), "{:?}", host.calls());
     assert!(
         ran.stdout.contains("is no longer managed"),
