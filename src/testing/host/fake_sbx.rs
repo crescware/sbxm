@@ -247,7 +247,7 @@ impl AnsweredHost for FakeSbx {
                         .last()
                         .and_then(|url| url.rsplit('/').next())
                         .unwrap_or_default();
-                    (0, serde_json::json!({"name":name,"id":"ec55cefe-9919-4c0e-952c-db88e5466db2"}).to_string())
+                    (0, serde_json::json!({"name":name,"id":"ec55cefe-9919-4c0e-952c-db88e5466db2","status":"running"}).to_string())
                 }
                 // 保存の前にworktreeのHEADを置く手順は、指定が無ければ保存するものが
                 // 無いと答える。実物は何も書かずに終わらないため、空の答えを返さない。

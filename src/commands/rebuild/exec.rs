@@ -6,7 +6,7 @@
 use std::ops::ControlFlow;
 
 use crate::boundary::host::HostEnvironment;
-use crate::design::{PromptUi, Ui};
+use crate::design::{PromptUi, Ui, Warning};
 use crate::diagnostics::ExitCode;
 use crate::msg;
 use crate::project::ProjectId;
@@ -79,6 +79,11 @@ pub fn exec(
     };
 
     ui.stdout(&print::plan_document(&prepared.plan));
+    if prepared.had_sandbox {
+        ui.warning(&Warning::text(msg!(
+            "warning-sandbox-will-stop-for-removal"
+        )));
+    }
 
     let confirmation =
         match super::run::confirm(snapshot, &prepared.plan.project, context.can_prompt, prompt) {

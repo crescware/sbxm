@@ -59,7 +59,7 @@ pub(super) fn capacity_probe(
             Error::Canceled => Error::Canceled,
         });
     // createが途中で失敗しても、この実行のprivate workspaceと一致するVMだけを片付ける。
-    let cleanup = cleanup(host, &name, &workspace, poll);
+    let cleanup = cleanup(host, &name, &workspace, poll, progress);
     match (result, cleanup) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), Ok(())) => Err(error),
@@ -92,6 +92,7 @@ fn cleanup(
     name: &SandboxName,
     workspace: &std::path::Path,
     poll: inventory::Poll,
+    progress: &mut dyn ProgressSink,
 ) -> Result<()> {
     let entries = daemon::list(host)?;
     let Some(entry) = inventory::single(&entries, name.as_str())? else {
@@ -99,6 +100,6 @@ fn cleanup(
     };
     // 保存先を確認できない同名VMは、この実行のものと推測して削除しない。
     sandbox::verify_identity(entry, name, workspace.parent().unwrap_or(workspace))?;
-    sandbox::remove_preserving_secrets(host, name, false)?;
+    sandbox::remove_preserving_secrets(host, name, false, progress)?;
     inventory::wait_until_absent(host, name, poll)
 }

@@ -7,7 +7,7 @@
 use std::ops::ControlFlow;
 
 use crate::boundary::host::HostEnvironment;
-use crate::design::{PromptUi, Ui};
+use crate::design::{PromptUi, Ui, Warning};
 use crate::diagnostics::ExitCode;
 use crate::msg;
 use crate::support::{inventory, select};
@@ -86,6 +86,10 @@ pub fn exec(
     }
     if prepared.plan.force {
         ui.warning(&print::force_notice());
+    } else if prepared.plan.state != inventory::ProjectState::NotCreated {
+        ui.warning(&Warning::text(msg!(
+            "warning-sandbox-will-stop-for-removal"
+        )));
     }
 
     let confirmation = match super::run::confirm(&mut prepared, context.can_prompt, prompt) {
