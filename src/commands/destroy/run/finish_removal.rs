@@ -59,7 +59,7 @@ pub(super) fn finish_removal(
 
     Ok(DestroyOutcome {
         project: prepared.plan.project.clone(),
-        re_register: prepared.plan.re_register.clone(),
+        re_register: prepared.re_register.clone(),
         warnings,
     })
 }

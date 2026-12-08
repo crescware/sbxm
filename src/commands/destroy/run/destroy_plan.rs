@@ -22,6 +22,4 @@ pub struct DestroyPlan {
     pub confirmable_losses: Vec<ConfirmableLoss>,
     pub removes: Vec<Target>,
     pub keeps: Vec<Target>,
-    /// 再登録に使うcommand。
-    pub re_register: String,
 }

@@ -501,18 +501,14 @@ fn destroy_plan(force: bool) -> super::destroy::run::DestroyPlan {
         keeps: vec![super::destroy::run::Target::Path(
             "/tmp/owner-repo".to_string(),
         )],
-        re_register: "sbxm add owner/repo".to_string(),
     }
 }
 
 #[test]
 fn the_deletion_plan_separates_what_goes_from_what_stays() {
     let document = super::destroy::print::plan_document(&destroy_plan(false), Locale::En);
-    assert_eq!(
-        shape(&document),
-        vec!["fields", "lines", "lines", "guidance", "command"]
-    );
-    assert_eq!(commands(&document), vec!["sbxm add owner/repo"]);
+    assert_eq!(shape(&document), vec!["fields", "lines", "lines"]);
+    assert!(commands(&document).is_empty());
 }
 
 #[test]
@@ -647,9 +643,7 @@ fn the_deletion_plan_explains_every_kind_of_loss_it_observed() -> Checked {
     let document = super::destroy::print::plan_document(&plan, Locale::En);
     assert_eq!(
         shape(&document),
-        vec![
-            "fields", "table", "lines", "lines", "lines", "guidance", "command"
-        ]
+        vec!["fields", "table", "lines", "lines", "lines"]
     );
     assert_eq!(
         line_ids(lines_at(&document, 2)?),
@@ -734,10 +728,7 @@ fn table_at(document: &Document, index: usize) -> Checked<&crate::design::Table>
 #[test]
 fn the_deletion_plan_shows_what_each_worktree_holds_before_it_goes() -> Checked {
     let document = super::destroy::print::plan_document(&destroy_plan_with_worktrees(), Locale::En);
-    assert_eq!(
-        shape(&document),
-        vec!["fields", "table", "lines", "lines", "guidance", "command"]
-    );
+    assert_eq!(shape(&document), vec!["fields", "table", "lines", "lines"]);
 
     let rows = table_at(&document, 1)?.rows();
     assert_eq!(

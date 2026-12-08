@@ -125,11 +125,11 @@ pub fn prepare(
         confirmable_losses,
         removes: removes(&paths, metadata, state),
         keeps: keeps(&paths, metadata),
-        re_register: re_register(&paths, metadata)?,
     };
 
     Ok(Prepared {
         plan,
+        re_register: re_register(&paths, metadata)?,
         paths,
         name,
         state,

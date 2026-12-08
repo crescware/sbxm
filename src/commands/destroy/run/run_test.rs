@@ -121,12 +121,11 @@ fn a_clean_running_project_is_planned_then_removed() -> Checked {
             .iter()
             .any(|target| path_of(target).is_some_and(|path| path.contains("Dockerfile")))
     );
+    let outcome = destroy(&host, &mut prepared).required_because("destroy")?;
     assert_eq!(
-        prepared.plan.re_register,
+        outcome.re_register,
         "sbxm add git@github.com:Example-Org/Example-Repo.git --worktrees 1"
     );
-
-    let outcome = destroy(&host, &mut prepared).required_because("destroy")?;
     assert!(outcome.warnings.is_empty());
     assert!(host.removed(project.sandbox.as_str()));
     assert!(
@@ -1540,12 +1539,11 @@ fn a_local_project_is_removed_without_a_token_and_keeps_its_host_repository() ->
         Some("/srv/code/app/.git"),
         "the host repository is kept where it was added"
     );
+    let outcome = destroy(&host, &mut prepared).required_because("destroy")?;
     assert_eq!(
-        prepared.plan.re_register,
+        outcome.re_register,
         "sbxm add --local /srv/code/app/.git --worktrees 1"
     );
-
-    destroy(&host, &mut prepared).required_because("destroy")?;
     assert!(host.removed(project.sandbox.as_str()));
     assert!(
         !host
