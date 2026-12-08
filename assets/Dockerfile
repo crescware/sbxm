@@ -52,29 +52,23 @@ RUN set -eux; \
     rm -f /tmp/claude.tar.gz /tmp/claude; \
     claude --version
 
-# The release tag carries a `rust-` prefix that the version itself does not, and
-# the tarball holds the binary under its target triple rather than under `codex`.
-ARG CODEX_VERSION=0.171.0
-RUN set -eux; \
-    case "$(dpkg --print-architecture)" in \
-      amd64) target="x86_64-unknown-linux-musl" ;; \
-      arm64) target="aarch64-unknown-linux-musl" ;; \
-      *) echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL -o /tmp/codex.tar.gz \
-      "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/codex-${target}.tar.gz"; \
-    tar -xzf /tmp/codex.tar.gz -C /tmp; \
-    install -m 0755 "/tmp/codex-${target}" /usr/local/bin/codex; \
-    rm -f /tmp/codex.tar.gz "/tmp/codex-${target}"; \
-    codex --version
-
 # The workspace root every managed worktree lives under.
 RUN install -d -o agent -g agent -m 0755 /home/agent/work
 
 USER agent
+ENV PATH=/home/agent/.local/bin:/home/agent/.local/share/mise/shims:${PATH}
+
+# The standalone installer lays out the daemon helpers and makes the package
+# writable by the agent user for codex update.
+ARG CODEX_VERSION=0.174.0
+RUN set -eux; \
+    curl -fsSL -o /tmp/codex-install.sh \
+      "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/install.sh"; \
+    CODEX_NON_INTERACTIVE=1 sh /tmp/codex-install.sh --release "${CODEX_VERSION}"; \
+    rm -f /tmp/codex-install.sh; \
+    codex --version
 
 ARG MISE_VERSION=v2026.11.11
 RUN curl -fsSL https://mise.run | MISE_VERSION="${MISE_VERSION}" sh
-ENV PATH=/home/agent/.local/bin:/home/agent/.local/share/mise/shims:${PATH}
 
 WORKDIR /home/agent/work
