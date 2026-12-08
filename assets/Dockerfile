@@ -38,20 +38,6 @@ RUN set -eux; \
     rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${architecture}"; \
     gh --version
 
-ARG CLAUDE_CODE_VERSION=2.1.330
-RUN set -eux; \
-    case "$(dpkg --print-architecture)" in \
-      amd64) slice="linux-x64" ;; \
-      arm64) slice="linux-arm64" ;; \
-      *) echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL -o /tmp/claude.tar.gz \
-      "https://github.com/anthropics/claude-code/releases/download/v${CLAUDE_CODE_VERSION}/claude-${slice}.tar.gz"; \
-    tar -xzf /tmp/claude.tar.gz -C /tmp; \
-    install -m 0755 /tmp/claude /usr/local/bin/claude; \
-    rm -f /tmp/claude.tar.gz /tmp/claude; \
-    claude --version
-
 # The workspace root every managed worktree lives under.
 RUN install -d -o agent -g agent -m 0755 /home/agent/work
 
@@ -70,5 +56,22 @@ RUN set -eux; \
 
 ARG MISE_VERSION=v2026.11.11
 RUN curl -fsSL https://mise.run | MISE_VERSION="${MISE_VERSION}" sh
+
+# Install the native launcher and versioned binary under the agent user's home
+# so claude update can switch the launcher to the updated version.
+ARG CLAUDE_CODE_VERSION=2.1.339
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) slice="linux-x64" ;; \
+      arm64) slice="linux-arm64" ;; \
+      *) echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    claude_install_dir="$(mktemp -d)"; \
+    curl -fsSL -o "${claude_install_dir}/claude.tar.gz" \
+      "https://github.com/anthropics/claude-code/releases/download/v${CLAUDE_CODE_VERSION}/claude-${slice}.tar.gz"; \
+    tar -xzf "${claude_install_dir}/claude.tar.gz" -C "${claude_install_dir}"; \
+    "${claude_install_dir}/claude" install "${CLAUDE_CODE_VERSION}"; \
+    rm -rf "${claude_install_dir}"; \
+    claude --version
 
 WORKDIR /home/agent/work
