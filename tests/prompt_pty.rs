@@ -671,6 +671,7 @@ fn an_answer_that_names_nothing_destroys_nothing_even_after_being_asked_again() 
     let ended = session.finish()?;
 
     assert_eq!(ended.code, 1, "{}", ended.text());
+    assert!(!ended.text().contains("sbxm add"), "{}", ended.text());
     assert!(
         ended.text().contains("protection-not-confirmed"),
         "{}",
@@ -718,13 +719,20 @@ fn the_project_id_typed_at_the_prompt_is_what_destroys_the_project() -> Checked 
     without_sandboxes(&bin)?;
 
     let mut session = Session::start(home.path(), &base, &bin, &["destroy", "owner/repo"])?;
-    // 何を打てば続くかは画面が示す。sandbox名の内部hashを覚えている必要はない。
+    // 確認が開いている間は再登録commandを見せず、成功後にだけ案内する。
     session.wait_for("Type owner/repo to confirm the deletion")?;
+    assert!(!session.seen.contains("sbxm add"), "{}", session.seen);
     session.press("owner/repo")?;
     session.press(ENTER)?;
     let ended = session.finish()?;
 
     assert_eq!(ended.code, 0, "{}", ended.text());
+    assert_eq!(
+        ended.lines_ending_with("sbxm add git@github.com:owner/repo.git --worktrees 1"),
+        1,
+        "{}",
+        ended.text()
+    );
     assert!(
         !base
             .join("repo.project")

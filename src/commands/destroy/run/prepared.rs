@@ -13,6 +13,8 @@ use super::{DestroyPlan, Unregistration};
 #[derive(Debug)]
 pub struct Prepared {
     pub plan: DestroyPlan,
+    /// 削除を終えたあとに示す再登録command。
+    pub(super) re_register: String,
     pub(super) paths: ProjectPaths,
     pub(super) name: SandboxName,
     pub(super) state: ProjectState,

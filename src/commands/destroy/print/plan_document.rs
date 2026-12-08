@@ -1,4 +1,4 @@
-use crate::design::{Document, Field, GuidanceItem, Inline, Table, VisualState};
+use crate::design::{Document, Field, Inline, Table, VisualState};
 use crate::i18n::Locale;
 use crate::msg;
 
@@ -76,12 +76,5 @@ pub fn plan_document(plan: &DestroyPlan, locale: Locale) -> Document {
             plan.keeps.iter().map(target).collect(),
         );
 
-    // 消す前に、消したあと元へ戻す方法まで見せる。
-    document
-        .guidance(
-            Some(msg!("destroy-recovery-heading")),
-            vec![GuidanceItem::Plain(msg!("destroy-re-register"))],
-        )
-        .try_command(plan.re_register.clone())
-        .legend(Legend::heading(), legend.entries())
+    document.legend(Legend::heading(), legend.entries())
 }
