@@ -501,18 +501,14 @@ fn destroy_plan(force: bool) -> super::destroy::run::DestroyPlan {
         keeps: vec![super::destroy::run::Target::Path(
             "/tmp/owner-repo".to_string(),
         )],
-        re_register: "sbxm add owner/repo".to_string(),
     }
 }
 
 #[test]
 fn the_deletion_plan_separates_what_goes_from_what_stays() {
     let document = super::destroy::print::plan_document(&destroy_plan(false), Locale::En);
-    assert_eq!(
-        shape(&document),
-        vec!["fields", "lines", "lines", "guidance", "command"]
-    );
-    assert_eq!(commands(&document), vec!["sbxm add owner/repo"]);
+    assert_eq!(shape(&document), vec!["fields", "lines", "lines"]);
+    assert!(commands(&document).is_empty());
 }
 
 #[test]
