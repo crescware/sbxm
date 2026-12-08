@@ -1,4 +1,5 @@
 use crate::boundary::host::{HostEnvironment, remove_sandbox_preserving_secrets};
+use crate::design::ProgressSink;
 use crate::diagnostics::Result;
 use crate::project::SandboxName;
 
@@ -7,6 +8,7 @@ pub fn remove_preserving_secrets(
     host: &dyn HostEnvironment,
     name: &SandboxName,
     force: bool,
+    progress: &mut dyn ProgressSink,
 ) -> Result<()> {
-    remove_sandbox_preserving_secrets(host, name.as_str(), force)
+    remove_sandbox_preserving_secrets(host, name.as_str(), force, progress)
 }

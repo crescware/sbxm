@@ -1,4 +1,5 @@
 use crate::boundary::host::{EnvPolicy, OutputPolicy, TimeoutClass};
+use crate::design::SilentProgress;
 use crate::diagnostics::ErrorId;
 use crate::testing::host::{FakeSbx, removal_command};
 use crate::testing::outcome::{Checked, Refused, Required};
@@ -10,14 +11,34 @@ const INSPECT: &str = "--disable --silent --show-error --fail-with-body --noprox
 
 #[test]
 fn deletion_keeps_secrets_pins_the_runtime_and_preserves_the_force_choice() -> Checked {
-    for force in [false, true] {
-        let host = FakeSbx::listing("[]");
-        remove_sandbox_preserving_secrets(&host, NAME, force).required()?;
+    for (status, force, stop) in [
+        ("running", false, true),
+        ("stopped", false, false),
+        ("running", true, false),
+        ("stopped", true, false),
+    ] {
+        let host = FakeSbx::listing("[]").answering(
+            INSPECT,
+            0,
+            &serde_json::json!({
+                "name": NAME,
+                "id": "ec55cefe-9919-4c0e-952c-db88e5466db2",
+                "status": status,
+            })
+            .to_string(),
+        );
+        remove_sandbox_preserving_secrets(&host, NAME, force, &mut SilentProgress).required()?;
         let calls = host.calls();
-        assert_eq!(calls.len(), 3);
+        assert_eq!(calls.len(), if stop { 4 } else { 3 });
         assert_eq!(calls[0], ["daemon", "status", "--json"]);
         assert_eq!(calls[1].join(" "), INSPECT);
-        assert_eq!(calls[2].join(" "), removal_command(NAME, force));
+        if stop {
+            assert_eq!(calls[2], ["stop", NAME]);
+        }
+        assert_eq!(
+            calls.last().required()?.join(" "),
+            removal_command(NAME, force)
+        );
         for spec in host.specs.borrow().iter() {
             assert_eq!(spec.env, EnvPolicy::InheritWithoutSshAgent);
             assert_eq!(spec.output(), OutputPolicy::Capture);
@@ -41,6 +62,32 @@ fn deletion_keeps_secrets_pins_the_runtime_and_preserves_the_force_choice() -> C
 }
 
 #[test]
+fn a_failed_stop_leaves_the_sandbox_in_place() -> Checked {
+    let host = FakeSbx::listing("[]").answering("stop sbxm-example", 1, "stop failed");
+    let error = remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress)
+        .refused_because("removal must wait for a successful stop")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ExternalCommandFailed));
+    assert!(host.ran("stop sbxm-example"));
+    assert!(!host.removal_requested(NAME));
+    Ok(())
+}
+
+#[test]
+fn an_unknown_runtime_state_stops_before_either_mutation() -> Checked {
+    let host = FakeSbx::listing("[]").answering(
+        INSPECT,
+        0,
+        r#"{"name":"sbxm-example","id":"a1","status":"unknown"}"#,
+    );
+    let error = remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress)
+        .refused_because("an unrecognized state cannot be removed in normal mode")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ExternalOutputUnparseable));
+    assert!(!host.ran("stop sbxm-example"));
+    assert!(!host.removal_requested(NAME));
+    Ok(())
+}
+
+#[test]
 fn an_unobservable_daemon_or_socket_stops_before_any_api_request() -> Checked {
     for output in [
         "not json",
@@ -50,7 +97,7 @@ fn an_unobservable_daemon_or_socket_stops_before_any_api_request() -> Checked {
     ] {
         let host = FakeSbx::listing("[]").answering("daemon status --json", 0, output);
         assert_eq!(
-            remove_sandbox_preserving_secrets(&host, NAME, false)
+            remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress)
                 .refused()?
                 .first_id(),
             Some(ErrorId::ExternalOutputUnparseable)
@@ -68,7 +115,8 @@ fn a_stopped_daemon_is_reported_as_not_running_before_any_api_request() -> Check
         0,
         r#"{"status":"stopped","socket":"/tmp/socket"}"#,
     );
-    let error = remove_sandbox_preserving_secrets(&host, NAME, false).refused()?;
+    let error =
+        remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress).refused()?;
     assert_eq!(error.first_id(), Some(ErrorId::DaemonNotRunning));
     let diagnostic = error.diagnostics().first().required()?;
     assert_eq!(diagnostic.description.id, "error-daemon-not-running");
@@ -87,7 +135,8 @@ fn a_sandbox_that_cannot_be_pinned_points_at_the_sandboxes_that_exist_now() -> C
     // 名前やruntime IDを確かめられないのは、作業中に置き換わったか消えた場合である。
     // 下に何も示さないため、出力を見るよう求める案内は使わない。
     let host = FakeSbx::listing("[]").answering(INSPECT, 0, r#"{"name":"other","id":"a1"}"#);
-    let error = remove_sandbox_preserving_secrets(&host, NAME, false).refused()?;
+    let error =
+        remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress).refused()?;
     let diagnostic = error.diagnostics().first().required()?;
     assert_eq!(diagnostic.id, ErrorId::ExternalCommandNotConfirmed);
     assert!(diagnostic.external.is_none());
@@ -111,7 +160,7 @@ fn an_unobservable_or_different_sandbox_is_never_deleted() -> Checked {
     ] {
         let host = FakeSbx::listing("[]").answering(INSPECT, 0, output);
         assert_eq!(
-            remove_sandbox_preserving_secrets(&host, NAME, false)
+            remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress)
                 .refused()?
                 .first_id(),
             Some(if output == "not json" {
@@ -134,7 +183,8 @@ fn api_failures_and_in_use_refusals_never_fall_back_to_cli_removal() -> Checked 
     ] {
         let host =
             FakeSbx::listing("[]").answering(&command, 22, r#"{"message":"sandbox is in use"}"#);
-        let error = remove_sandbox_preserving_secrets(&host, NAME, false).refused()?;
+        let error =
+            remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress).refused()?;
         assert_eq!(error.first_id(), Some(ErrorId::ExternalCommandFailed));
         if command != "daemon status --json" {
             let external = error
@@ -160,7 +210,8 @@ fn api_failures_and_in_use_refusals_never_fall_back_to_cli_removal() -> Checked 
 fn authentication_failures_keep_the_sign_in_diagnostic() -> Checked {
     let host =
         FakeSbx::listing("[]").answering(INSPECT, 22, r#"{"message":"not signed in to Docker"}"#);
-    let error = remove_sandbox_preserving_secrets(&host, NAME, false).refused()?;
+    let error =
+        remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress).refused()?;
     assert_eq!(error.first_id(), Some(ErrorId::SbxLoginMissing));
     assert!(!host.removed_any());
     Ok(())
@@ -171,7 +222,7 @@ fn an_http_failure_without_a_json_message_is_still_a_failure() -> Checked {
     for output in ["not JSON", "{}"] {
         let host = FakeSbx::listing("[]").answering(INSPECT, 22, output);
         assert_eq!(
-            remove_sandbox_preserving_secrets(&host, NAME, false)
+            remove_sandbox_preserving_secrets(&host, NAME, false, &mut SilentProgress)
                 .refused()?
                 .first_id(),
             Some(ErrorId::ExternalCommandFailed)

@@ -20,7 +20,7 @@ The sandbox receives the Git identity and configuration files you choose, but no
 
 - macOS 14 or later on Apple silicon
 - Docker Desktop with a running Docker Engine
-- **[Docker Sandboxes CLI 0.48.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.55.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
 - Git 2.36 or later, and SSH
 - A GitHub personal access token for each repository you want to manage
 
@@ -362,7 +362,7 @@ Only work committed since the last save can be lost, so sbxm also saves on its o
 sbxm destroy <project-id>
 ```
 
-Before deleting anything, sbxm shows what will be removed and what will remain. Normal teardown checks for dirty worktrees, unpublished commits, repository-level refs, and active sbxm sessions. A stopped sandbox is started so those checks can read it, and a notice says so next to the plan; the start prepares nothing else, and cancelling the confirmation leaves the sandbox running. In an interactive terminal, it then asks you to type the project ID, and asks again when what you typed names something else. Removing the sandbox itself also respects Docker Sandboxes' own runtime check for anything still attached to it (a session sbxm did not start). The deletion request preserves scoped secrets; sbxm then removes only the project's GitHub registration. A normal destroy in a non-interactive terminal refuses rather than skipping the confirmation.
+Before deleting anything, sbxm shows what will be removed and what will remain. Normal teardown checks for dirty worktrees, unpublished commits, repository-level refs, and active sbxm sessions. A stopped sandbox is started so those checks can read it, and a notice says so next to the plan; the start prepares nothing else, and cancelling the confirmation leaves the sandbox running. In an interactive terminal, it then asks you to type the project ID, and asks again when what you typed names something else. After you confirm and the checks pass again, sbxm stops the sandbox and asks Docker Sandboxes to remove it. Close any sessions you opened outside sbxm before confirming. The deletion request preserves scoped secrets; sbxm then removes only the project's GitHub registration. A normal destroy in a non-interactive terminal refuses rather than skipping the confirmation.
 
 The sandbox, sbxm's project metadata, and the `GH_TOKEN` custom secret registered for that sandbox are deleted. A registration left behind would make the next `sbx secret set-custom` for the same project fail as a duplicate, and it would keep a token for a sandbox that no longer exists. The host clone, project Dockerfile, built images, loaded templates, and every secret registered for anything else are kept, so the project can be registered again later with a token registered anew. Because those artifacts stay behind and sbxm never adopts a directory it did not register, registering the project again in the same place means moving them aside first.
 

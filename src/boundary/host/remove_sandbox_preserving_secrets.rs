@@ -2,17 +2,18 @@ use std::path::Path;
 
 use crate::boundary::host::protocol::{DaemonState, parse_daemon_status};
 use crate::boundary::host::{CommandSpec, EnvPolicy, HostEnvironment, TimeoutClass};
-use crate::design::Fact;
+use crate::design::{Fact, ProgressSink};
 use crate::diagnostics::{Diagnostic, Error, ErrorId, Result, unparseable};
 use crate::msg;
 
 /// `daemon API`で削除し、scoped secretの値に触れずに保持する。
-/// 通常削除はforce=falseで、runtime自身のin-use検査を維持する。
+/// 通常削除では稼働中のSandboxを止め、force=falseで削除する。
 /// 呼び出し元のinventoryは、通常削除ならProtectionPermitを消費済みである。
 pub(crate) fn remove_sandbox_preserving_secrets(
     host: &dyn HostEnvironment,
     name: &str,
     force: bool,
+    progress: &mut dyn ProgressSink,
 ) -> Result<()> {
     let spec = CommandSpec::capture("sbx", &["daemon", "status", "--json"])
         .env(EnvPolicy::InheritWithoutSshAgent)
@@ -57,8 +58,28 @@ pub(crate) fn remove_sandbox_preserving_secrets(
                     .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
         })
         .ok_or_else(|| not_confirmed(name, "the sandbox has no valid runtime ID"))?;
+    if !force {
+        match document.get("status").and_then(serde_json::Value::as_str) {
+            Some("running") => {
+                progress.step(msg!("progress-stopping-sandbox-for-removal"));
+                let stop = CommandSpec::capture("sbx", &["stop", name])
+                    .env(EnvPolicy::InheritWithoutSshAgent)
+                    .timeout(TimeoutClass::SandboxLifecycle);
+                host.run(&stop)?.require_success()?;
+            }
+            Some("stopped") => {}
+            _ => {
+                return Err(unparseable(
+                    "sandbox inspect",
+                    "the sandbox has no known state",
+                ));
+            }
+        }
+    }
     // expected_idは同名Sandboxへの入れ替わりを拒否する。secret保持を指定できなかった
     // 場合に通常のrmへfallbackしてはならない。
+    // force=falseなら停止が完了していない場合や、再起動された場合もdaemonが拒否する。
+    progress.step(msg!("progress-removing-sandbox"));
     let url = format!("{url}?force={force}&expected_id={id}&delete_scoped_secrets=false");
     request(host, socket, "DELETE", &url)?;
     Ok(())

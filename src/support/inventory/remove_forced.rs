@@ -1,6 +1,5 @@
 use crate::boundary::host::HostEnvironment;
 use crate::diagnostics::Result;
-use crate::msg;
 use crate::project::SandboxName;
 
 use crate::design::ProgressSink;
@@ -18,7 +17,6 @@ pub fn remove_forced(
     poll: Poll,
     progress: &mut dyn ProgressSink,
 ) -> Result<()> {
-    progress.step(msg!("progress-removing-sandbox"));
-    sandbox::remove_preserving_secrets(host, name, true)?;
+    sandbox::remove_preserving_secrets(host, name, true, progress)?;
     wait_until_absent(host, name, poll)
 }
