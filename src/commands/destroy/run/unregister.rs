@@ -1,11 +1,10 @@
 use crate::config::ConfigLocation;
-use crate::diagnostics::Result;
+use crate::design::Remediation;
+use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
 use crate::metadata::{self};
 use crate::msg;
 use crate::paths::{self, PathScope};
 use crate::registry::{RegistryEntry, RegistryGuard};
-
-use crate::design::Warning;
 
 use super::Unregistration;
 
@@ -17,25 +16,21 @@ use super::Unregistration;
 /// どちらのlockも持たない隙間に、同じ案件の`add`が登録をやり直していることがある。
 /// canonical project IDの一致だけを根拠にentryを消さず、この実行がcommitした管理解除が
 /// registry lockの下でも維持されていることを確かめる。再登録を観測したentryは、
-/// 消さずに警告として報告する。
-pub fn unregister(
-    location: &ConfigLocation,
-    unregistration: &Unregistration,
-) -> Result<Option<Warning>> {
+/// 消さずに管理解除が完了しなかったことを報告する。
+pub fn unregister(location: &ConfigLocation, unregistration: &Unregistration) -> Result<()> {
     unregistration.remove(&mut RegistryGuard::acquire(location)?)
 }
 
 impl Unregistration {
-    pub(super) fn remove(&self, guard: &mut RegistryGuard) -> Result<Option<Warning>> {
+    pub(super) fn remove(&self, guard: &mut RegistryGuard) -> Result<()> {
         let canonical = self.canonical_id();
         let Some(entry) = guard.registry().find(canonical) else {
-            return Ok(None);
+            return Ok(());
         };
         if !still_unmanaged(entry, self)? {
-            return Ok(Some(registered_again(entry)));
+            return Err(registered_again(entry));
         }
-        guard.remove(canonical)?;
-        Ok(None)
+        guard.remove(canonical)
     }
 }
 
@@ -60,10 +55,23 @@ fn still_unmanaged(entry: &RegistryEntry, unregistration: &Unregistration) -> Re
 }
 
 /// 管理を解いているあいだに登録し直された案件を、entryを残したまま報告する。
-fn registered_again(entry: &RegistryEntry) -> Warning {
-    Warning::text(msg!(
-        "warning-project-registered-again",
-        project = entry.repository().display_id(),
-        path = paths::display(entry.project_root())
-    ))
+///
+/// この時点でSandboxと元のmetadataの削除は終わっている。何も起きなかったと読まれない
+/// よう、終わった削除と残した登録の両方を示す。
+fn registered_again(entry: &RegistryEntry) -> Error {
+    let project = entry.repository().display_id();
+    Error::single(
+        Diagnostic::new(
+            ErrorId::ProjectRegisteredAgain,
+            msg!(
+                "error-project-registered-again",
+                project = project,
+                path = paths::display(entry.project_root())
+            ),
+        )
+        .remediation(
+            Remediation::text(msg!("remediation-project-registered-again"))
+                .try_run(format!("sbxm status {project}")),
+        ),
+    )
 }

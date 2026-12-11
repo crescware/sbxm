@@ -19,7 +19,7 @@ pub fn execute(
     progress: &mut dyn ProgressSink,
 ) -> Result<DestroyOutcome> {
     let recovery_guard = prepared.lock_recovery(location)?;
-    let mut outcome = match confirmation {
+    let outcome = match confirmation {
         Some(confirmation) => execute_confirmed(host, &prepared, confirmation, poll, progress)?,
         None => execute_bypassed(host, &prepared, poll, progress)?,
     };
@@ -44,10 +44,17 @@ pub fn execute(
     // metadataがある場合、project lockを手放してからregistry lockを取る。
     let unregistration = prepared.unregistration();
     drop(prepared);
-    let warning = match recovery_guard {
-        Some(mut guard) => unregistration.remove(&mut guard)?,
-        None => unregister::unregister(location, &unregistration)?,
+    let unregistered = match recovery_guard {
+        Some(mut guard) => unregistration.remove(&mut guard),
+        None => unregister::unregister(location, &unregistration),
     };
-    outcome.warnings.extend(warning);
+    if let Err(error) = unregistered {
+        // Sandboxと管理情報の削除は終わっている。結果の文書を出さない経路でも、
+        // 後始末で残したものの警告は失わせない。
+        for warning in outcome.warnings {
+            progress.warn(warning);
+        }
+        return Err(error);
+    }
     Ok(outcome)
 }

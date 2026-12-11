@@ -136,6 +136,7 @@ error_ids! {
     NoGithubToken => "no-github-token",
     SandboxRepositoryUnusable => "sandbox-repository-unusable",
     StartRefUnresolved => "start-ref-unresolved",
+    ProjectRegisteredAgain => "project-registered-again",
     ProjectNotManaged => "project-not-managed",
     ProjectIncomplete => "project-incomplete",
     ProjectInconsistent => "project-inconsistent",

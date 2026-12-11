@@ -477,3 +477,137 @@ fn a_forced_destroy_of_a_stopped_sandbox_shows_it_as_stopped() -> Checked {
     );
     Ok(())
 }
+
+#[test]
+fn a_project_registered_elsewhere_during_the_removal_fails_without_reporting_it_unmanaged()
+-> Checked {
+    use crate::registry::{RegistryEntry, RegistryGuard};
+
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    let elsewhere = fixture.dir.path().join("elsewhere.project");
+    std::fs::create_dir_all(&elsewhere).required_because("create the other root")?;
+    let location = fixture.location.clone();
+    let canonical = project.metadata.canonical_id().clone();
+    let entry = RegistryEntry::new(&elsewhere, project.metadata.repository.clone())
+        .required_because("a valid entry")?;
+    let lock = project.paths.lock_file();
+    // destroyはregistry lockを持たずにSandboxを削除する。そのあいだに別の実行がentryを
+    // 外し、別のrootへ登録し直した。lock fileも消せない状態にして、警告の行方を確かめる。
+    let host = crate::testing::host::ChangingBefore::new(
+        removable(
+            &fixture,
+            &project,
+            no_secrets(clean_host(&fixture, &project)?, project.sandbox.as_str()),
+        )?,
+        &crate::testing::host::removal_command(project.sandbox.as_str(), false),
+        move || {
+            if let Ok(mut guard) = RegistryGuard::acquire(&location) {
+                let _ = guard.remove(&canonical);
+                let _ = guard.insert(entry.clone());
+            }
+            let _ = std::fs::remove_file(&lock);
+            let _ = std::fs::create_dir_all(lock.join("occupied"));
+        },
+    );
+
+    let ran = run(&fixture, &host, &typed("example-org/example-repo"))?;
+
+    assert_eq!(ran.code, ExitCode::Failure, "{}{}", ran.stdout, ran.stderr);
+    assert!(
+        ran.stderr.contains("project-registered-again")
+            && ran.stderr.contains(&*elsewhere.to_string_lossy())
+            && ran.stderr.contains("are already gone"),
+        "{}",
+        ran.stderr
+    );
+    assert!(
+        !ran.stdout.contains("is no longer managed"),
+        "{}",
+        ran.stdout
+    );
+    assert!(
+        ran.stderr.contains("its lock file could not be removed"),
+        "the warning of the finished removal is still shown: {}",
+        ran.stderr
+    );
+    assert!(host.inner.removed(project.sandbox.as_str()));
+    assert!(!project.paths.metadata_file().exists());
+    assert_eq!(
+        crate::registry::load(&fixture.location)
+            .required_because("the registry stays valid")?
+            .find(project.metadata.canonical_id())
+            .required_because("the new registration stays")?
+            .project_root(),
+        elsewhere
+    );
+    Ok(())
+}
+
+#[test]
+fn a_project_added_after_destroy_opens_after_its_old_directory_is_removed() -> Checked {
+    use crate::commands::open;
+    use crate::paths::ProjectParent;
+    use crate::support::select;
+    use crate::testing::add_request::request;
+    use crate::testing::provisioning::{Bench, World};
+
+    let mut bench = Bench::new()?;
+    let world = World::new();
+    let request = request("Example-Org/Example-Repo", Some(1), None)?;
+    let project = bench.register(&world, &request)?;
+    let old = select::find(&bench.location, &project)?.paths;
+    let clock = ScriptedClock::default();
+    let context = Context {
+        location: &bench.location,
+        workspace_root: bench.workspace_root.path(),
+        clock: &clock,
+        locale: Locale::En,
+        can_prompt: true,
+    };
+    let policy = RenderingPolicy::plain();
+    let mut prompt = PromptUi::new(
+        Locale::En,
+        policy.stderr,
+        Box::new(ScriptedKeys::typing("Example-Org/Example-Repo")),
+        Box::new(RecordedScreen::new()),
+    );
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut ui = Ui::capture(Locale::En, policy, &mut stdout, &mut stderr);
+    let args = Args {
+        project: Some(project.clone()),
+        force: false,
+    };
+    assert_eq!(
+        super::exec(&args, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    assert!(
+        crate::registry::load(&bench.location)?
+            .find(&project.canonical())
+            .is_none()
+    );
+    assert!(!old.metadata_file().exists());
+
+    let new_parent = tempfile::tempdir()?;
+    bench.parent = ProjectParent::at(new_parent.path())?;
+    bench.register(&world, &request)?;
+    assert_eq!(
+        select::find(&bench.location, &project)?.paths.root(),
+        new_parent.path().join("example-repo.project")
+    );
+    let open = open::Args {
+        project: Some(project),
+        index: Some(0),
+    };
+    assert_eq!(
+        open::exec(&open, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    std::fs::remove_dir_all(old.root())?;
+    assert_eq!(
+        open::exec(&open, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    Ok(())
+}
