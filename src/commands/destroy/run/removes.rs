@@ -25,15 +25,15 @@ pub(super) fn removes(
             sandbox = name
         )));
     }
-    // hostにあるrepositoryを登録した案件は、tokenを登録しない。
-    if repository.uses_github_token() {
-        removes.push(Target::Described(msg!(
-            "destroy-target-secret",
-            sandbox = name,
-            env = secret::GITHUB_TOKEN_ENV
-        )));
-    }
     if let Some(paths) = paths {
+        // hostにあるrepositoryを登録した案件は、tokenを登録しない。
+        if repository.uses_github_token() {
+            removes.push(Target::Described(msg!(
+                "destroy-target-secret",
+                sandbox = name,
+                env = secret::GITHUB_TOKEN_ENV
+            )));
+        }
         removes.push(Target::Path(paths::display(&paths.metadata_file())));
         removes.push(Target::Path(paths::display(&paths.lock_file())));
         removes.push(Target::Path(paths::display(&paths.cache_dir())));

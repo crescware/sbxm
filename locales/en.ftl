@@ -643,6 +643,7 @@ destroy-target-sandbox = the sandbox { $sandbox } and everything inside it
 destroy-target-host-images = the images built on this host, and the templates loaded from them
 destroy-target-secret = the custom secret that carries { $env } for the sandbox { $sandbox }
 destroy-target-secrets = the secrets registered with Docker Sandboxes for anything other than this sandbox
+destroy-target-all-secrets = all secrets registered with Docker Sandboxes
 destroy-target-registration = the project's entry in the sbxm registry
 destroy-missing-directory-warning = The project directory was not found at its registered path. If this is unexpected, press Esc and check the path.
 destroy-missing-metadata-warning = The project metadata is missing. If it was removed by mistake, stop here and restore it before proceeding.

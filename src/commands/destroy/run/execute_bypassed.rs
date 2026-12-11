@@ -1,13 +1,12 @@
 use crate::boundary::host::HostEnvironment;
 use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
 use crate::msg;
-use crate::project::SandboxName;
 
 use crate::design::ProgressSink;
 use crate::support::inventory::{self, Poll, ProjectState};
 use crate::support::{daemon, sandbox};
 
-use super::{DestroyOutcome, Prepared, finish_removal};
+use super::{DestroyOutcome, Prepared, finish_removal, require_absent};
 
 /// 確認手順を通らずにSandboxを削除する。`--force`だけがここを通る。
 ///
@@ -43,12 +42,4 @@ pub fn execute_bypassed(
         inventory::remove_forced(host, &prepared.name, expected_id, poll, progress)?;
     }
     finish_removal(host, prepared)
-}
-
-/// Sandboxが存在しないことを1回確認する。
-fn require_absent(host: &dyn HostEnvironment, name: &SandboxName) -> Result<()> {
-    if inventory::single(&daemon::list(host)?, name.as_str())?.is_some() {
-        return Err(inventory::still_present(name));
-    }
-    Ok(())
 }

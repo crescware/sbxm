@@ -15,6 +15,7 @@ mod prepare;
 mod prepared;
 mod re_register;
 mod removes;
+mod require_absent;
 mod target;
 mod unregister;
 mod unregistration;
@@ -31,6 +32,7 @@ pub use prepare::prepare;
 pub use prepared::Prepared;
 use re_register::re_register;
 use removes::removes;
+use require_absent::require_absent;
 pub use target::Target;
 pub use unregistration::Unregistration;
 

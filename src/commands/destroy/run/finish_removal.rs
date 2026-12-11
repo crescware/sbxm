@@ -17,16 +17,16 @@ pub(super) fn finish_removal(
     host: &dyn HostEnvironment,
     prepared: &Prepared,
 ) -> Result<DestroyOutcome> {
-    // tokenの登録はSandboxを消しても残る。Sandboxが消えたあとに解くのは、消し損ねた
-    // Sandboxがplaceholderを持ったまま動き続ける状態を作らないためである。commit pointの
-    // 前に行うため、失敗したときは案件が管理下に残り、同じcommandでやり直せる。
-    // hostにあるrepositoryを登録した案件は、tokenを登録しない。
-    if prepared.unregistration.repository.uses_github_token() {
-        secret::forget_github(host, prepared.name.as_str())?;
-    }
-
     let warnings = match &prepared.locked {
-        Some(locked) => clean_project_files(&locked.paths)?,
+        Some(locked) => {
+            // 消し損ねたSandboxがplaceholderを持ったままにならないよう、削除後にtokenを解く。
+            // metadataの削除前なので、失敗時は案件が管理下に残り、同じcommandでやり直せる。
+            if locked.metadata.repository.uses_github_token() {
+                secret::forget_github(host, prepared.name.as_str())?;
+            }
+            clean_project_files(&locked.paths)?
+        }
+        // registry lockでは同名Sandboxへのsecret登録を止められないため、復旧時は保持する。
         None => Vec::new(),
     };
     Ok(DestroyOutcome {

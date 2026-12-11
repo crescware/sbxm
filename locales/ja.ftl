@@ -642,6 +642,7 @@ destroy-target-sandbox = Sandbox { $sandbox } とその内部のすべて
 destroy-target-host-images = このhostでbuildしたimageと、そこからloadしたTemplate
 destroy-target-secret = Sandbox { $sandbox } へ { $env } を運ぶcustom secret
 destroy-target-secrets = このSandbox以外を対象にDocker Sandboxesへ登録したsecret
+destroy-target-all-secrets = Docker Sandboxesへ登録したすべてのsecret
 destroy-target-registration = sbxmに登録されたプロジェクト情報
 destroy-confirm-missing-prompt = この状態で登録を解除するには { $project } を入力してください
 destroy-missing-directory-warning = 登録先にプロジェクトディレクトリが見つかりません。心当たりがなければ Esc で中止し、パスを確認してください。

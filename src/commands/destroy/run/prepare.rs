@@ -126,7 +126,7 @@ pub fn prepare(
             &name,
             state,
         ),
-        keeps: keeps(&target.paths, &target.repository),
+        keeps: keeps(&target.paths, &target.repository, locked.is_some()),
     };
 
     Ok(Prepared {

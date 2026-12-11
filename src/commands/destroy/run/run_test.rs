@@ -1436,6 +1436,58 @@ fn recovery_stops_if_a_sandbox_appears_while_waiting_for_confirmation() -> Check
 }
 
 #[test]
+fn recovery_keeps_secrets_and_checks_for_a_sandbox_until_unregistering() -> Checked {
+    let id = project_id("example-org/example-repo")?;
+    for reappears in [false, true] {
+        let fixture = Fixture::new()?;
+        let project = fixture.register("example-org/example-repo")?;
+        std::fs::remove_file(project.paths.metadata_file()).required()?;
+        let appeared = listed(&fixture, &project, "running")?;
+        let final_listing = if reappears { &appeared } else { "[]" };
+        let host = FakeSbx::listings(&["[]", "[]", final_listing]).answering(
+            "secret ls --json",
+            0,
+            &custom_secret_listing(project.sandbox.as_str(), "sbx-cs-example"),
+        );
+        let mut prepared = planned(&fixture, &host, false).required()?;
+        assert!(prepared.plan.keeps.iter().any(|target| matches!(
+            target,
+            Target::Described(message) if message.id == "destroy-target-all-secrets"
+        )));
+        assert!(!prepared.plan.removes.iter().any(|target| matches!(
+            target,
+            Target::Described(message) if message.id == "destroy-target-secret"
+        )));
+        let confirmation = confirm(
+            &mut prepared,
+            true,
+            &mut ScriptedConfirm::typing("example-org/example-repo"),
+        )
+        .required()?;
+        let outcome = execute(
+            &fixture.location,
+            &host,
+            prepared,
+            confirmation,
+            poll(&ScriptedClock::default()),
+            &mut SilentProgress,
+        );
+
+        if reappears {
+            let error =
+                outcome.refused_because("the sandbox appeared just before unregistering")?;
+            assert_eq!(error.first_id(), Some(ErrorId::SandboxStillPresent));
+        } else {
+            outcome.required()?;
+        }
+        assert_eq!(select::find(&fixture.location, &id).is_ok(), reappears);
+        assert!(!host.removed_any());
+        assert!(!host.ran("secret"));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_root_whose_place_cannot_even_be_looked_at_keeps_the_entry() -> Checked {
     // rootの不在とrootを見られないことは違う。読めなかった実行は、entryを消して
     // 案件を発見不能にするより、読めなかったことを述べて止まる。
