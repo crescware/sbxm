@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::boundary::host::HostEnvironment;
 use crate::commands::Context;
 use crate::design::{Document, Inline, Ui};
-use crate::diagnostics::{Error, ErrorId, Result};
+use crate::diagnostics::{Error, ErrorId, Msg, Result};
 use crate::metadata::ConnectionRecord;
 use crate::msg;
 use crate::paths::{self, PathScope, ProjectPaths};
@@ -12,6 +12,7 @@ use crate::registry::{self, Index, RegistryEntry, RegistryGuard};
 use crate::support::Connection;
 use crate::support::select::{self, ProjectPrompt};
 
+use super::moved_project::MovedProject;
 use super::relocation_target::RelocationTarget;
 
 /// Recover only the connection information that can be verified from the existing runtime.
@@ -40,6 +41,9 @@ pub(super) fn relocate(
             ErrorId::ProjectIncomplete,
             msg!("error-relocation-terminal"),
         ));
+    }
+    if let Some(moved) = MovedProject::inspect(&target, &source)? {
+        return register_moved(&source, &destination, &target, &moved, context, ui, prompt);
     }
     let preview = RelocationTarget::inspect(&target, &source, host, ui)?;
     let poll = crate::support::inventory::Poll::standard(context.clock);
@@ -116,6 +120,47 @@ pub(super) fn relocate(
     Ok(())
 }
 
+/// 移動されたproject directoryへ、登録先だけを切り替える。
+///
+/// metadataは移動先にそのまま残っているため、Sandboxを観測する必要も、接続記録を
+/// 作る必要も無い。lockの順序は`add`と同じく、registry lockの次にproject lockを取る。
+fn register_moved(
+    source: &RegistryEntry,
+    destination: &Path,
+    target: &ProjectPaths,
+    moved: &MovedProject,
+    context: &Context,
+    ui: &mut Ui,
+    prompt: &mut dyn ProjectPrompt,
+) -> Result<()> {
+    let project = source.repository().display_id();
+    ui.stderr(&Document::new().note(msg!(
+        "repair-relocate-moved-plan",
+        project = project,
+        sandbox = source.sandbox_name(),
+        path = paths::display(destination)
+    )));
+    accept(&msg!("prompt-relocate-moved-heading"), ui, prompt)?;
+
+    let mut guard = RegistryGuard::acquire(context.location)?;
+    validate(guard.registry(), source, destination, context)?;
+    let _project_lock = target.acquire_lock()?;
+    if MovedProject::inspect(target, source)?.as_ref() != Some(moved) {
+        return Err(changed());
+    }
+    guard.relocate(source, destination)?;
+    ui.stdout(
+        &Document::new()
+            .summary(msg!(
+                "repair-relocate-moved-done",
+                project = project,
+                path = paths::display(destination)
+            ))
+            .try_command(format!("sbxm open {project}")),
+    );
+    Ok(())
+}
+
 fn confirm(
     source: &RegistryEntry,
     destination: &Path,
@@ -142,9 +187,14 @@ fn confirm(
                     .collect(),
             ),
     );
+    accept(&msg!("prompt-relocate-heading"), ui, prompt)
+}
+
+/// 示した復旧先でよいかを訊く。既定はcancelである。
+fn accept(heading: &Msg, ui: &mut Ui, prompt: &mut dyn ProjectPrompt) -> Result<()> {
     let canceled = select::chooses_first(
         prompt,
-        &msg!("prompt-relocate-heading"),
+        heading,
         "prompt-relocate-cancel",
         "prompt-relocate-accept",
         ui.locale(),

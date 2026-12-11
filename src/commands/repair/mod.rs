@@ -2,6 +2,7 @@
 
 mod args;
 mod command_line;
+mod moved_project;
 mod relocate;
 mod relocation_target;
 pub use args::Args;
