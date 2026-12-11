@@ -18,7 +18,7 @@ pub enum Command {
     Files(crate::commands::files::Args),
     Sync(Option<ProjectId>),
     Guide(crate::commands::guide::Args),
-    Repair(Option<ProjectId>),
+    Repair(repair::Args),
     Rebuild(Option<ProjectId>),
     Open(crate::commands::open::Args),
     Stop(Vec<ProjectId>),

@@ -1,9 +1,9 @@
 //! `repair`の実行。
 
+use super::Args;
 use crate::boundary::host::HostEnvironment;
 use crate::design::{PromptUi, Ui};
 use crate::diagnostics::ExitCode;
-use crate::project::ProjectId;
 
 use super::{
     super::{Context, report},
@@ -11,7 +11,7 @@ use super::{
 };
 
 pub fn exec(
-    project: Option<&ProjectId>,
+    args: &Args,
     context: &Context,
     ui: &mut Ui,
     host: &dyn HostEnvironment,
@@ -32,9 +32,23 @@ pub fn exec(
         return report(ui, &error);
     }
 
+    if let Some(destination) = &args.relocate_to {
+        return match super::relocate::relocate(
+            args.project.as_ref(),
+            destination,
+            context,
+            ui,
+            host,
+            prompt,
+        ) {
+            Ok(()) => ExitCode::Success,
+            Err(error) => report(ui, &error),
+        };
+    }
+
     let prepared = match super::run::prepare(
         context.location,
-        project,
+        args.project.as_ref(),
         host,
         context.workspace_root,
         prompt,

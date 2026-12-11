@@ -53,6 +53,16 @@ pub fn prepare(
         "progress-project-lock",
         project = candidate.display_id()
     ));
+    candidate.require_registered_root()?;
+    if crate::metadata::ConnectionRecord::exists(&candidate.paths)? {
+        return super::open_connection::open_connection(
+            &candidate,
+            index,
+            host,
+            workspace_root,
+            progress,
+        );
+    }
     let mut locked = candidate.lock()?;
     crate::support::files::PendingUpdate::require_clean(&locked.paths)?;
 

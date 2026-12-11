@@ -26,6 +26,19 @@ pub fn execute(
 
     if recovery_guard.is_some() {
         require_absent(host, &prepared.name)?;
+        if prepared.connection.is_some() {
+            let target = &prepared.unregistration;
+            if target.connection(prepared.recovery_runtime_id.as_deref())? != prepared.connection {
+                return Err(crate::diagnostics::Error::new(
+                    crate::diagnostics::ErrorId::ProtectionStateChanged,
+                    crate::msg!("error-relocation-state-changed"),
+                ));
+            }
+            let path = target.paths.connection_file();
+            std::fs::remove_file(&path).map_err(|e| {
+                crate::paths::PathScope::ProjectPath.unreadable_error(&path, &e.to_string())
+            })?;
+        }
     }
 
     // metadataがある場合、project lockを手放してからregistry lockを取る。

@@ -51,6 +51,28 @@ impl Candidate {
         paths::require_owned_directory(self.paths.root(), PathScope::ProjectPath)
     }
 
+    pub fn require_registered_root(&self) -> Result<()> {
+        if paths::directory_exists(self.paths.root(), PathScope::ProjectPath)? {
+            return self.verify_root();
+        }
+        let project = self.display_id();
+        Err(crate::diagnostics::Error::single(
+            crate::diagnostics::Diagnostic::new(
+                crate::diagnostics::ErrorId::ProjectIncomplete,
+                crate::msg!("error-relocation-missing", project = project),
+            )
+            .fact(crate::design::Fact::path(&paths::display(
+                self.paths.root(),
+            )))
+            .remediation(
+                crate::design::Remediation::text(crate::msg!("remediation-relocation-missing"))
+                    .try_run(format!(
+                        "sbxm repair {project} --relocate-to <new-project-root>"
+                    )),
+            ),
+        ))
+    }
+
     /// project lockを取り、lock後の内容で読み直す。
     pub fn lock(self) -> Result<Locked> {
         self.lock_within(LOCK_TIMEOUT)
@@ -64,7 +86,7 @@ impl Candidate {
         Ok(Locked {
             paths: self.paths,
             metadata,
-            _lock: lock,
+            project_lock: lock,
         })
     }
 }

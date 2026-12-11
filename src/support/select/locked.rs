@@ -1,10 +1,10 @@
 use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
 use crate::metadata::ProjectMetadata;
 use crate::msg;
+use crate::paths::acquire_exclusive_lock;
 use crate::paths::{
     ExclusiveLock, LOCK_TIMEOUT, PRIVATE_FILE_MODE, PathScope, ProjectPaths, SharedLock,
 };
-use crate::paths::{acquire_exclusive_lock, acquire_shared_lock};
 
 /// project lockを保持したまま読み直した1案件。
 ///
@@ -21,7 +21,7 @@ use crate::paths::{acquire_exclusive_lock, acquire_shared_lock};
 pub struct Locked {
     pub paths: ProjectPaths,
     pub metadata: ProjectMetadata,
-    pub(super) _lock: ExclusiveLock,
+    pub(super) project_lock: ExclusiveLock,
 }
 
 impl Locked {
@@ -31,8 +31,16 @@ impl Locked {
     /// lock順序をproject lock→session leaseに固定する。sharedなので、複数の
     /// `sbxm open` sessionが同じ案件で共存してもここでは待たされない。
     pub fn acquire_shared_session_lease(&self) -> Result<SharedLock> {
-        acquire_shared_lock(
-            &self.paths.session_lease_file(),
+        Self::shared_session_lease(&self.paths, &self.project_lock)
+    }
+
+    /// 接続専用登録にも同じ順序でsession leaseを取得する。
+    pub fn shared_session_lease(
+        paths: &ProjectPaths,
+        _project_lock: &ExclusiveLock,
+    ) -> Result<SharedLock> {
+        crate::paths::acquire_shared_lock(
+            &paths.session_lease_file(),
             LOCK_TIMEOUT,
             PRIVATE_FILE_MODE,
             PathScope::ProjectPath,

@@ -319,7 +319,10 @@ fn omitting_the_target_outside_a_terminal_is_a_usage_error() -> Checked {
 
 #[test]
 fn omitting_the_target_on_a_terminal_defers_to_the_selection_prompt() -> Checked {
-    assert_eq!(command(&["repair"], tty())?, Command::Repair(None));
+    assert_eq!(
+        command(&["repair"], tty())?,
+        Command::Repair(commands::repair::Args::default())
+    );
     assert_eq!(
         command(&["apply", "--files"], tty())?,
         Command::Apply(commands::apply::Args {
@@ -466,5 +469,20 @@ fn a_guide_for_an_unreadable_project_is_refused() -> Checked {
         .refused_because("the project is not an identifier")?;
 
     assert_eq!(error.first_id(), Some(ErrorId::InvalidProjectId));
+    Ok(())
+}
+
+#[test]
+fn repair_accepts_a_relocation_root_containing_spaces() -> Checked {
+    assert_eq!(
+        command(
+            &["repair", "org/repo", "--relocate-to", "/work/new root"],
+            tty()
+        )?,
+        Command::Repair(commands::repair::Args {
+            project: Some(crate::project::ProjectId::parse("org/repo")?),
+            relocate_to: Some("/work/new root".into()),
+        })
+    );
     Ok(())
 }

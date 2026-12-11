@@ -74,6 +74,24 @@ impl RegistryGuard {
         self.write(updated)
     }
 
+    /// Remove and insert in one registry replacement, after checking the approved source.
+    pub fn relocate(
+        &mut self,
+        source: &RegistryEntry,
+        destination: &std::path::Path,
+    ) -> Result<()> {
+        let replacement = RegistryEntry::new(destination, source.repository().clone())?;
+        let mut updated = self.registry.clone();
+        let entry = updated
+            .entries
+            .iter_mut()
+            .find(|entry| *entry == source)
+            .ok_or_else(|| conflicting_entry(source, &replacement))?;
+        *entry = replacement;
+        updated.check_invariants()?;
+        self.write(updated)
+    }
+
     fn write(&mut self, updated: Index) -> Result<()> {
         let text = render(&updated)?;
         if paths::regular_file_exists(&self.path, PathScope::ConfigFile)? {

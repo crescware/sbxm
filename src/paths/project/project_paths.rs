@@ -62,6 +62,10 @@ impl ProjectPaths {
         self.sbxm_dir().join("project.yaml")
     }
 
+    pub fn connection_file(&self) -> PathBuf {
+        self.sbxm_dir().join("connection.yaml")
+    }
+
     /// `<project-root>/.sbxm/project.lock`
     pub fn lock_file(&self) -> PathBuf {
         self.sbxm_dir().join("project.lock")

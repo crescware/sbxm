@@ -38,7 +38,16 @@ fn run_exec(
             Box::new(ScriptedKeys::choosing(0)),
             Box::new(RecordedScreen::new()),
         );
-        super::exec(project, &context, &mut ui, world, &mut prompt)
+        super::exec(
+            &super::Args {
+                project: project.cloned(),
+                relocate_to: None,
+            },
+            &context,
+            &mut ui,
+            world,
+            &mut prompt,
+        )
     };
     let printed = String::from_utf8(stdout).required_because("stdout is valid UTF-8")?;
     let printed_err = String::from_utf8(stderr).required_because("stderr is valid UTF-8")?;

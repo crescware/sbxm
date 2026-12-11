@@ -1,6 +1,9 @@
 //! `sbxm repair`。
 
+mod args;
 mod command_line;
+mod relocate;
+pub use args::Args;
 mod exec;
 pub mod print;
 mod repair_output;

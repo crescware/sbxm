@@ -4,6 +4,8 @@
 //! 作成元を追跡しないため、validation規則を満たすmetadataは、誰が書いたかを問わず
 //! 同じものとして扱う。
 
+mod connection_record;
+pub use connection_record::ConnectionRecord;
 mod create;
 mod creation_mode;
 mod document;

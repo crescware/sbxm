@@ -80,9 +80,23 @@ pub(super) fn prepare_connection(
             Ok(other) => return Err(crate::support::select::unresolved(other, choices.len())),
         }
         // prepareがErrを返したので、project lockもleaseも既に解放されている。
-        let target = selection.candidate.reload()?.sandbox_name().to_string();
+        let candidate = &selection.candidate;
+        let target = if crate::metadata::ConnectionRecord::exists(&candidate.paths)? {
+            let record =
+                crate::metadata::ConnectionRecord::read(&candidate.paths, &candidate.repository)?;
+            let name = crate::project::SandboxName::derive(candidate.repository.canonical_id());
+            crate::support::Connection::runtime(
+                host,
+                &name,
+                context.workspace_root,
+                Some(&record.runtime_id),
+            )?;
+            name
+        } else {
+            candidate.reload()?.sandbox_name()
+        };
         restart_required = repair
-            .execute(host, context.clock, &target, restart_required)
+            .execute(host, context.clock, target.as_str(), restart_required)
             .map_err(|failure| connection_error(failure, &selection))?;
         attempted.push(repair);
     }
