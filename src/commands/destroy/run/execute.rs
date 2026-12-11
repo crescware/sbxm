@@ -19,7 +19,7 @@ pub fn execute(
     progress: &mut dyn ProgressSink,
 ) -> Result<DestroyOutcome> {
     let recovery_guard = prepared.lock_recovery(location)?;
-    let mut outcome = match confirmation {
+    let outcome = match confirmation {
         Some(confirmation) => execute_confirmed(host, &prepared, confirmation, poll, progress)?,
         None => execute_bypassed(host, &prepared, poll, progress)?,
     };
@@ -31,10 +31,9 @@ pub fn execute(
     // metadataがある場合、project lockを手放してからregistry lockを取る。
     let unregistration = prepared.unregistration();
     drop(prepared);
-    let warning = match recovery_guard {
+    match recovery_guard {
         Some(mut guard) => unregistration.remove(&mut guard)?,
         None => unregister::unregister(location, &unregistration)?,
-    };
-    outcome.warnings.extend(warning);
+    }
     Ok(outcome)
 }

@@ -477,3 +477,71 @@ fn a_forced_destroy_of_a_stopped_sandbox_shows_it_as_stopped() -> Checked {
     );
     Ok(())
 }
+
+#[test]
+fn a_project_added_after_destroy_opens_after_its_old_directory_is_removed() -> Checked {
+    use crate::commands::open;
+    use crate::paths::ProjectParent;
+    use crate::support::select;
+    use crate::testing::add_request::request;
+    use crate::testing::provisioning::{Bench, World};
+
+    let mut bench = Bench::new()?;
+    let world = World::new();
+    let request = request("Example-Org/Example-Repo", Some(1), None)?;
+    let project = bench.register(&world, &request)?;
+    let old = select::find(&bench.location, &project)?.paths;
+    let clock = ScriptedClock::default();
+    let context = Context {
+        location: &bench.location,
+        workspace_root: bench.workspace_root.path(),
+        clock: &clock,
+        locale: Locale::En,
+        can_prompt: true,
+    };
+    let policy = RenderingPolicy::plain();
+    let mut prompt = PromptUi::new(
+        Locale::En,
+        policy.stderr,
+        Box::new(ScriptedKeys::typing("Example-Org/Example-Repo")),
+        Box::new(RecordedScreen::new()),
+    );
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut ui = Ui::capture(Locale::En, policy, &mut stdout, &mut stderr);
+    let args = Args {
+        project: Some(project.clone()),
+        force: false,
+    };
+    assert_eq!(
+        super::exec(&args, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    assert!(
+        crate::registry::load(&bench.location)?
+            .find(&project.canonical())
+            .is_none()
+    );
+    assert!(!old.metadata_file().exists());
+
+    let new_parent = tempfile::tempdir()?;
+    bench.parent = ProjectParent::at(new_parent.path())?;
+    bench.register(&world, &request)?;
+    assert_eq!(
+        select::find(&bench.location, &project)?.paths.root(),
+        new_parent.path().join("example-repo.project")
+    );
+    let open = open::Args {
+        project: Some(project),
+        index: Some(0),
+    };
+    assert_eq!(
+        open::exec(&open, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    std::fs::remove_dir_all(old.root())?;
+    assert_eq!(
+        open::exec(&open, &context, &mut ui, &world, &mut prompt),
+        ExitCode::Success
+    );
+    Ok(())
+}

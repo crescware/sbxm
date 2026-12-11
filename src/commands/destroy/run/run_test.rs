@@ -1276,11 +1276,7 @@ fn unregistering_removes_the_entry_of_that_project_and_no_other() -> Checked {
     // metadataの削除が管理解除のcommit pointである。
     std::fs::remove_file(target.paths.metadata_file()).required_because("remove the metadata")?;
 
-    assert!(
-        unregister(&fixture.location, &unregistration_of(&target))
-            .required_because("unregister")?
-            .is_none()
-    );
+    unregister(&fixture.location, &unregistration_of(&target)).required_because("unregister")?;
 
     let registry =
         crate::registry::load(&fixture.location).required_because("the registry stays valid")?;
@@ -1316,12 +1312,8 @@ fn an_entry_that_is_already_gone_is_not_an_error_to_remove_again() -> Checked {
         .required_because("remove the entry")?;
     drop(guard);
 
-    assert!(
-        unregister(&fixture.location, &unregistration)
-            .required_because("an entry that is not there needs no removal")?
-            .is_none(),
-        "nothing is reported for an entry that was already removed"
-    );
+    unregister(&fixture.location, &unregistration)
+        .required_because("an entry that is not there needs no removal")?;
     let registry =
         crate::registry::load(&fixture.location).required_because("the registry stays valid")?;
     assert!(registry.entries().is_empty());
@@ -1337,12 +1329,7 @@ fn a_project_root_that_is_gone_entirely_loses_its_entry() -> Checked {
     let unregistration = unregistration_of(&project);
     std::fs::remove_dir_all(project.paths.root()).required_because("remove the project root")?;
 
-    assert!(
-        unregister(&fixture.location, &unregistration)
-            .required_because("unregister")?
-            .is_none(),
-        "a root that is gone is not reported as a re-registration"
-    );
+    unregister(&fixture.location, &unregistration).required_because("unregister")?;
     let registry =
         crate::registry::load(&fixture.location).required_because("the registry stays valid")?;
     assert!(
@@ -1548,10 +1535,9 @@ fn a_project_registered_again_during_the_removal_keeps_its_entry() -> Checked {
     metadata::create(&project.paths, &project.metadata)
         .required_because("register the project again")?;
 
-    let warning = unregister(&fixture.location, &unregistration)
-        .required_because("unregister")?
-        .required_because("the re-registration is reported")?;
-    assert_eq!(warning.description.id, "warning-project-registered-again");
+    let error = unregister(&fixture.location, &unregistration).refused()?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProjectRegisteredAgain));
+    assert_eq!(error.exit_code(), crate::diagnostics::ExitCode::Failure);
     let registry =
         crate::registry::load(&fixture.location).required_because("the registry stays valid")?;
     assert!(
@@ -1580,10 +1566,9 @@ fn an_entry_that_names_another_root_is_left_to_the_run_that_recorded_it() -> Che
     std::fs::create_dir_all(&elsewhere).required_because("create the other root")?;
     fixture.record(&elsewhere, project.metadata.repository.clone())?;
 
-    let warning = unregister(&fixture.location, &unregistration)
-        .required_because("unregister")?
-        .required_because("an entry another run recorded is reported")?;
-    assert_eq!(warning.description.id, "warning-project-registered-again");
+    let error = unregister(&fixture.location, &unregistration).refused()?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProjectRegisteredAgain));
+    assert_eq!(error.exit_code(), crate::diagnostics::ExitCode::Failure);
     let registry =
         crate::registry::load(&fixture.location).required_because("the registry stays valid")?;
     assert_eq!(
