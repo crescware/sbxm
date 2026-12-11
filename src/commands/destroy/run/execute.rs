@@ -31,9 +31,17 @@ pub fn execute(
     // metadataがある場合、project lockを手放してからregistry lockを取る。
     let unregistration = prepared.unregistration();
     drop(prepared);
-    match recovery_guard {
-        Some(mut guard) => unregistration.remove(&mut guard)?,
-        None => unregister::unregister(location, &unregistration)?,
+    let unregistered = match recovery_guard {
+        Some(mut guard) => unregistration.remove(&mut guard),
+        None => unregister::unregister(location, &unregistration),
+    };
+    if let Err(error) = unregistered {
+        // Sandboxと管理情報の削除は終わっている。結果の文書を出さない経路でも、
+        // 後始末で残したものの警告は失わせない。
+        for warning in outcome.warnings {
+            progress.warn(warning);
+        }
+        return Err(error);
     }
     Ok(outcome)
 }

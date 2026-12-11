@@ -1,5 +1,6 @@
 use crate::config::ConfigLocation;
-use crate::diagnostics::{Error, ErrorId, Result};
+use crate::design::Remediation;
+use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
 use crate::metadata::{self};
 use crate::msg;
 use crate::paths::{self, PathScope};
@@ -54,13 +55,23 @@ fn still_unmanaged(entry: &RegistryEntry, unregistration: &Unregistration) -> Re
 }
 
 /// 管理を解いているあいだに登録し直された案件を、entryを残したまま報告する。
+///
+/// この時点でSandboxと元のmetadataの削除は終わっている。何も起きなかったと読まれない
+/// よう、終わった削除と残した登録の両方を示す。
 fn registered_again(entry: &RegistryEntry) -> Error {
-    Error::new(
-        ErrorId::ProjectRegisteredAgain,
-        msg!(
-            "error-project-registered-again",
-            project = entry.repository().display_id(),
-            path = paths::display(entry.project_root())
+    let project = entry.repository().display_id();
+    Error::single(
+        Diagnostic::new(
+            ErrorId::ProjectRegisteredAgain,
+            msg!(
+                "error-project-registered-again",
+                project = project,
+                path = paths::display(entry.project_root())
+            ),
+        )
+        .remediation(
+            Remediation::text(msg!("remediation-project-registered-again"))
+                .try_run(format!("sbxm status {project}")),
         ),
     )
 }
