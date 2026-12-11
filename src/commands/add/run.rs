@@ -7,7 +7,7 @@ use crate::paths::ProjectParent;
 use crate::commands::add::host_clone::HostClone;
 use crate::design::ProgressSink;
 
-use super::{AddOutput, AddRequest, register, was_already_registered};
+use super::{AddOutput, AddRequest, register};
 
 /// 案件を管理下へ置き、host cloneを用意する。
 ///
@@ -22,8 +22,6 @@ pub fn run(
     host: &dyn HostEnvironment,
     progress: &mut dyn ProgressSink,
 ) -> Result<AddOutput> {
-    let already_registered = was_already_registered(location, &request.repository)?;
-
     // Sandbox内で使うidentityは、案件を作る前に呼び出し側が決めている。
     let registration = register(location, parent, request, git_identity)?;
     let repository = &registration.metadata.repository;
@@ -43,7 +41,7 @@ pub fn run(
         host_repository,
         cloned: repository.host_path().is_none(),
         needs_github_token: repository.uses_github_token(),
-        already_registered,
+        already_registered: registration.already_registered,
     })
 }
 

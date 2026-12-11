@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::design::Remediation;
+use crate::design::text::shell_word;
 use crate::diagnostics::{Diagnostic, Error, ErrorId, Msg, Result};
 use crate::msg;
 use crate::project::CanonicalProjectId;
@@ -228,18 +229,6 @@ impl RepositoryIdentity {
 impl std::fmt::Display for RepositoryIdentity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.clone_url)
-    }
-}
-
-/// shellへそのまま貼れる1語。安全な文字だけのpathは囲まない。
-fn shell_word(value: &str) -> String {
-    let plain = value
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || "/._-+@%:,=~".contains(c));
-    if plain {
-        value.to_string()
-    } else {
-        format!("'{}'", value.replace('\'', "'\\''"))
     }
 }
 

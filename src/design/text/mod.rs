@@ -6,6 +6,8 @@
 mod command_line;
 mod inline;
 mod invalid_command_line;
+mod shell_word;
+pub(crate) use shell_word::shell_word;
 
 pub use command_line::CommandLine;
 pub use inline::Inline;

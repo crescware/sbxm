@@ -43,6 +43,20 @@ pub fn exec(
         Err(error) => return report(ui, &error),
     };
 
+    let requested = crate::paths::ProjectPaths::derive(&parent, request.repository.canonical_id());
+    let location_check = crate::registry::load(context.location).and_then(|registry| {
+        if let Some(entry) = registry.find(request.repository.canonical_id()) {
+            super::require_add_location(
+                entry,
+                &requested,
+                Some((host, context.workspace_root, ui)),
+            )?;
+        }
+        Ok(())
+    });
+    if let Err(error) = location_check {
+        return report(ui, &error);
+    }
     let locale = match choose_language(context, &config, locale, prompt) {
         Ok(chosen) => chosen,
         Err(error) => return report(ui, &error),

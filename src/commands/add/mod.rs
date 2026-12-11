@@ -20,9 +20,9 @@ pub mod print;
 mod prompt_ui;
 mod register;
 mod registration;
+mod require_add_location;
 pub mod run;
 mod target_configuration;
-mod was_already_registered;
 
 pub use add_output::AddOutput;
 pub use add_request::AddRequest;
@@ -42,8 +42,8 @@ use observe::observe;
 use presence::Presence;
 pub use register::register;
 pub use registration::Registration;
+use require_add_location::require_add_location;
 pub use target_configuration::TargetConfiguration;
-use was_already_registered::was_already_registered;
 
 #[cfg(test)]
 #[path = "command_line_test.rs"]
