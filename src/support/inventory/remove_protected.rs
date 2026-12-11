@@ -24,6 +24,6 @@ pub fn remove_protected(
     progress: &mut dyn ProgressSink,
 ) -> Result<()> {
     let name = permit.sandbox();
-    sandbox::remove_preserving_secrets(host, name, false, progress)?;
+    sandbox::remove_preserving_secrets(host, name, false, None, progress)?;
     wait_until_absent(host, name, poll)
 }

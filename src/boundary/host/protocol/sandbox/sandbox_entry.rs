@@ -8,6 +8,8 @@ use super::SandboxState;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxEntry {
     pub name: String,
+    /// daemonがSandboxの個体ごとに割り当てるID。
+    pub runtime_id: Option<String>,
     pub state: SandboxState,
     /// runtimeが示したままのstate。管理外Sandboxの表示に使う。
     pub raw_state: String,

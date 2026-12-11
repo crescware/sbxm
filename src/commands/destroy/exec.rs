@@ -80,6 +80,11 @@ pub fn exec(
         ControlFlow::Break(code) => return code,
     };
 
+    if !prepared.plan.force
+        && let Some(warning) = prepared.missing_warning()
+    {
+        ui.warning(&warning);
+    }
     ui.stdout(&print::plan_document(&prepared.plan, locale));
     if prepared.plan.started {
         ui.warning(&print::started_notice());
@@ -98,34 +103,17 @@ pub fn exec(
     };
     ui.note_prompt_output();
 
-    let executed = match confirmation {
-        Some(confirmation) => super::run::execute_confirmed(
-            host,
-            &prepared,
-            confirmation,
-            inventory::Poll::standard(context.clock),
-            ui,
-        ),
-        None => super::run::execute_bypassed(
-            host,
-            &prepared,
-            inventory::Poll::standard(context.clock),
-            ui,
-        ),
-    };
-    let mut outcome = match executed {
+    let outcome = match super::run::execute(
+        context.location,
+        host,
+        prepared,
+        confirmation,
+        inventory::Poll::standard(context.clock),
+        ui,
+    ) {
         Ok(outcome) => outcome,
         Err(error) => return report(ui, &error),
     };
-
-    // project lockを手放してから、短時間だけregistry lockを取ってentryを外す。
-    let unregistration = prepared.unregistration();
-    drop(prepared);
-    match super::run::unregister(context.location, &unregistration) {
-        // 管理を解いた案件が登録し直されていれば、entryは残したまま報告する。
-        Ok(kept) => outcome.warnings.extend(kept),
-        Err(error) => return report(ui, &error),
-    }
 
     for warning in &outcome.warnings {
         ui.warning(warning);

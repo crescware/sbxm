@@ -21,11 +21,15 @@ pub fn confirm(
     let Some(snapshot) = prepared.snapshot.take() else {
         return Ok(None);
     };
-    let confirmation = protection::confirmation::confirm_interactively(
-        snapshot,
-        interactive,
-        prompt,
-        &msg!("destroy-confirm-prompt", project = prepared.plan.project),
-    )?;
+    let heading = if prepared.missing_path.is_some() {
+        msg!(
+            "destroy-confirm-missing-prompt",
+            project = prepared.plan.project
+        )
+    } else {
+        msg!("destroy-confirm-prompt", project = prepared.plan.project)
+    };
+    let confirmation =
+        protection::confirmation::confirm_interactively(snapshot, interactive, prompt, &heading)?;
     Ok(Some(confirmation))
 }

@@ -13,6 +13,7 @@ pub(crate) fn remove_sandbox_preserving_secrets(
     host: &dyn HostEnvironment,
     name: &str,
     force: bool,
+    expected_id: Option<&str>,
     progress: &mut dyn ProgressSink,
 ) -> Result<()> {
     let spec = CommandSpec::capture("sbx", &["daemon", "status", "--json"])
@@ -58,6 +59,11 @@ pub(crate) fn remove_sandbox_preserving_secrets(
                     .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
         })
         .ok_or_else(|| not_confirmed(name, "the sandbox has no valid runtime ID"))?;
+    if let Some(expected_id) = expected_id
+        && expected_id != id
+    {
+        return Err(not_confirmed(name, "the sandbox runtime ID changed"));
+    }
     if !force {
         match document.get("status").and_then(serde_json::Value::as_str) {
             Some("running") => {

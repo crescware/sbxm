@@ -100,6 +100,6 @@ fn cleanup(
     };
     // 保存先を確認できない同名VMは、この実行のものと推測して削除しない。
     sandbox::verify_identity(entry, name, workspace.parent().unwrap_or(workspace))?;
-    sandbox::remove_preserving_secrets(host, name, false, progress)?;
+    sandbox::remove_preserving_secrets(host, name, false, None, progress)?;
     inventory::wait_until_absent(host, name, poll)
 }

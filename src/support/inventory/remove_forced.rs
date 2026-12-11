@@ -14,9 +14,10 @@ use super::{Poll, wait_until_absent};
 pub fn remove_forced(
     host: &dyn HostEnvironment,
     name: &SandboxName,
+    expected_id: Option<&str>,
     poll: Poll,
     progress: &mut dyn ProgressSink,
 ) -> Result<()> {
-    sandbox::remove_preserving_secrets(host, name, true, progress)?;
+    sandbox::remove_preserving_secrets(host, name, true, expected_id, progress)?;
     wait_until_absent(host, name, poll)
 }

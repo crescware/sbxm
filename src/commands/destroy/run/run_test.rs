@@ -10,6 +10,7 @@ use crate::support::select::{self};
 
 use crate::testing::outcome::{Checked, Refused, Required};
 
+use super::unregister::unregister;
 use super::*;
 use crate::boundary::host::{EnvPolicy, OutputPolicy, TimeoutClass};
 use crate::design::SilentProgress;
@@ -1348,6 +1349,141 @@ fn a_project_root_that_is_gone_entirely_loses_its_entry() -> Checked {
         registry.find(project.metadata.canonical_id()).is_none(),
         "the entry of a project that no longer exists is removed"
     );
+    Ok(())
+}
+
+#[test]
+fn forced_recovery_refuses_a_missing_or_replaced_runtime_id() -> Checked {
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    std::fs::remove_dir_all(project.paths.root()).required()?;
+    let without_id = listed(&fixture, &project, "running")?;
+    let original = without_id.replacen('{', r#"{"id":"a1","#, 1);
+    let replacement = without_id.replacen('{', r#"{"id":"b2","#, 1);
+
+    let host = FakeSbx::listing(&without_id);
+    let error = planned(&fixture, &host, true).refused()?;
+    assert_eq!(error.first_id(), Some(ErrorId::ExternalOutputUnparseable));
+    assert!(!host.removed_any());
+
+    for changed in ["[]", without_id.as_str(), replacement.as_str()] {
+        let host = FakeSbx::listings(&[&original, changed]);
+        let prepared = planned(&fixture, &host, true).required()?;
+        let error = execute(
+            &fixture.location,
+            &host,
+            prepared,
+            None,
+            poll(&ScriptedClock::default()),
+            &mut SilentProgress,
+        )
+        .refused_because("the original Sandbox is no longer present")?;
+        assert_eq!(error.first_id(), Some(ErrorId::ProtectionStateChanged));
+        assert!(!host.removed_any());
+        assert!(select::find(&fixture.location, &project_id("example-org/example-repo")?).is_ok());
+    }
+    Ok(())
+}
+
+#[test]
+fn recovery_stops_if_the_project_directory_returns_while_waiting_for_confirmation() -> Checked {
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    let moved = fixture.dir.path().join("moved.project");
+    std::fs::rename(project.paths.root(), &moved).required()?;
+    let host = FakeSbx::listings(&["[]"]);
+    let prepared = planned(&fixture, &host, false).required()?;
+
+    std::fs::rename(moved, project.paths.root()).required()?;
+    let error = prepared
+        .lock_recovery(&fixture.location)
+        .refused_because("the missing project returned before deletion")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProtectionStateChanged));
+    assert!(project.paths.metadata_file().is_file());
+    assert!(!host.removed_any());
+    Ok(())
+}
+
+#[test]
+fn recovery_stops_if_a_sandbox_appears_while_waiting_for_confirmation() -> Checked {
+    let clock = ScriptedClock::default();
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    std::fs::remove_dir_all(project.paths.root()).required()?;
+    let appeared = listed(&fixture, &project, "running")?;
+    let host = FakeSbx::listings(&["[]", &appeared]);
+    let mut prepared = planned(&fixture, &host, false).required()?;
+    let confirmation = confirm(
+        &mut prepared,
+        true,
+        &mut ScriptedConfirm::typing("example-org/example-repo"),
+    )
+    .required()?;
+
+    let error = execute(
+        &fixture.location,
+        &host,
+        prepared,
+        confirmation,
+        poll(&clock),
+        &mut SilentProgress,
+    )
+    .refused_because("registration cleanup was approved while the sandbox was absent")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProjectIncomplete));
+    assert!(!host.removed_any());
+    assert!(select::find(&fixture.location, &project_id("example-org/example-repo")?).is_ok());
+    Ok(())
+}
+
+#[test]
+fn recovery_keeps_secrets_and_checks_for_a_sandbox_until_unregistering() -> Checked {
+    let id = project_id("example-org/example-repo")?;
+    for reappears in [false, true] {
+        let fixture = Fixture::new()?;
+        let project = fixture.register("example-org/example-repo")?;
+        std::fs::remove_file(project.paths.metadata_file()).required()?;
+        let appeared = listed(&fixture, &project, "running")?;
+        let final_listing = if reappears { &appeared } else { "[]" };
+        let host = FakeSbx::listings(&["[]", "[]", final_listing]).answering(
+            "secret ls --json",
+            0,
+            &custom_secret_listing(project.sandbox.as_str(), "sbx-cs-example"),
+        );
+        let mut prepared = planned(&fixture, &host, false).required()?;
+        assert!(prepared.plan.keeps.iter().any(|target| matches!(
+            target,
+            Target::Described(message) if message.id == "destroy-target-all-secrets"
+        )));
+        assert!(!prepared.plan.removes.iter().any(|target| matches!(
+            target,
+            Target::Described(message) if message.id == "destroy-target-secret"
+        )));
+        let confirmation = confirm(
+            &mut prepared,
+            true,
+            &mut ScriptedConfirm::typing("example-org/example-repo"),
+        )
+        .required()?;
+        let outcome = execute(
+            &fixture.location,
+            &host,
+            prepared,
+            confirmation,
+            poll(&ScriptedClock::default()),
+            &mut SilentProgress,
+        );
+
+        if reappears {
+            let error =
+                outcome.refused_because("the sandbox appeared just before unregistering")?;
+            assert_eq!(error.first_id(), Some(ErrorId::SandboxStillPresent));
+        } else {
+            outcome.required()?;
+        }
+        assert_eq!(select::find(&fixture.location, &id).is_ok(), reappears);
+        assert!(!host.removed_any());
+        assert!(!host.ran("secret"));
+    }
     Ok(())
 }
 
