@@ -643,3 +643,37 @@ fn publishing_a_fresh_root_preserves_any_directory_that_already_occupies_it() ->
     assert!(!paths.sbxm_dir().exists());
     Ok(())
 }
+
+#[test]
+fn a_missing_registered_root_cannot_be_recreated_through_an_alias_of_its_parent() -> Checked {
+    use crate::registry::{self, RegistryGuard};
+    let case = Case::new()?;
+    let real_parent = case.bench.parent.as_path().canonicalize()?;
+    let alternate = tempfile::tempdir()?;
+    let alias = alternate.path().join("alias");
+    std::os::unix::fs::symlink(&real_parent, &alias)?;
+    let missing = Path::new("missing").join("example-repo.project");
+    let old = alias.join(&missing);
+    let registry = registry::load(&case.bench.location)?;
+    let source = registry.find(&case.project.canonical()).required()?;
+    RegistryGuard::acquire(&case.bench.location)?.relocate(source, &old)?;
+
+    // Even an ancestor of the missing root must not be published under its physical spelling.
+    let parent = real_parent.join("missing");
+    assert!(
+        case.attempt(&parent, true, 1)
+            .refused()?
+            .contains_id(ErrorId::ProjectIncomplete)
+    );
+    assert!(!parent.exists());
+    std::fs::create_dir(&parent)?;
+    let through_real_parent = real_parent.join(missing);
+    assert!(
+        case.attempt(&through_real_parent, true, 1)
+            .refused()?
+            .contains_id(ErrorId::ProjectIncomplete)
+    );
+    assert!(!through_real_parent.exists());
+    assert_eq!(case.registered()?.paths.root(), old);
+    Ok(())
+}
