@@ -21,7 +21,13 @@ pub fn execute_bypassed(
     if prepared.state == ProjectState::NotCreated {
         // 削除commandを実行しない場合だけ、一覧で不在を1回確かめる。
         require_absent(host, &prepared.name)?;
-    } else {
+    } else if prepared.locked.is_some()
+        || inventory::state_by_name(
+            &daemon::list(host)?,
+            &prepared.name,
+            &prepared.workspace_root,
+        )? != ProjectState::NotCreated
+    {
         // データ保護検査と同じく、runtime自身のactive-session検査も意図的に迂回する。
         inventory::remove_forced(host, &prepared.name, poll, progress)?;
     }

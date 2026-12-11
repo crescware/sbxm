@@ -22,12 +22,17 @@ pub fn execute_confirmed(
     poll: Poll,
     progress: &mut dyn ProgressSink,
 ) -> Result<DestroyOutcome> {
-    let metadata = &prepared.locked.metadata;
     progress.step(msg!("progress-destroy-recheck"));
     let present = inventory::single(&daemon::list(host)?, prepared.name.as_str())?.is_some();
     let current = if present {
+        let locked = prepared.locked.as_ref().ok_or_else(|| {
+            prepared
+                .unregistration
+                .recovery_requires_force(prepared.missing_path.as_deref())
+        })?;
+        let metadata = &locked.metadata;
         let layout = SandboxLayout::new(metadata.canonical_id());
-        let host_repository = repository::host_repository(&prepared.paths, metadata);
+        let host_repository = repository::host_repository(&locked.paths, metadata);
         let request = Request::new(
             DestructiveOperation::Destroy,
             &prepared.name,
@@ -40,7 +45,7 @@ pub fn execute_confirmed(
     } else {
         protection::gate::assess_absent(
             DestructiveOperation::Destroy,
-            metadata.display_id(),
+            prepared.plan.project.clone(),
             &prepared.name,
         )
     };

@@ -751,6 +751,46 @@ fn the_project_id_typed_at_the_prompt_is_what_destroys_the_project() -> Checked 
 }
 
 #[test]
+fn a_missing_project_directory_is_called_out_before_unregistering() -> Checked {
+    let (home, base, bin) = home_with_project()?;
+    without_sandboxes(&bin)?;
+    let root = base.join("repo.project");
+    std::fs::remove_dir_all(&root).required_because("simulate a missing project directory")?;
+    let registry = home.path().join(".sbxm").join("registry.yaml");
+    let saved = std::fs::read_to_string(&registry).required_because("read the registration")?;
+
+    let args = ["destroy", "owner/repo"];
+    let mut session = Session::start(home.path(), &base, &bin, &args)?;
+    session.wait_for("The project directory was not found at its registered path")?;
+    session.wait_for("Type owner/repo to remove the registration anyway")?;
+    assert!(session.seen.contains("repo.project"), "{}", session.seen);
+    session.press(ESCAPE)?;
+    assert_eq!(session.finish()?.code, 130);
+    assert_eq!(
+        std::fs::read_to_string(&registry)
+            .required_because("read the registration after canceling")?,
+        saved
+    );
+    assert!(!root.exists());
+
+    let mut session = Session::start(home.path(), &base, &bin, &args)?;
+    session.wait_for("Type owner/repo to remove the registration anyway")?;
+    session.press("owner/repo")?;
+    session.press(ENTER)?;
+    let ended = session.finish()?;
+    assert_eq!(ended.code, 0, "{}", ended.text());
+    assert!(
+        !std::fs::read_to_string(&registry)
+            .required_because("read the registry after confirming")?
+            .contains("owner/repo")
+    );
+    assert!(!root.exists());
+    register(&home, &base, &bin, "git@github.com:owner/repo.git")?;
+    assert!(root.is_dir());
+    Ok(())
+}
+
+#[test]
 fn typing_narrows_the_open_prompt_and_only_a_matching_project_can_be_confirmed() -> Checked {
     let (home, base, bin) = home_with_two_projects()?;
     without_sandboxes(&bin)?;

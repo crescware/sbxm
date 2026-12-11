@@ -1,7 +1,12 @@
 use std::path::PathBuf;
 
-use crate::paths::{ExclusiveLock, ProjectPaths};
+use crate::config::ConfigLocation;
+use crate::design::{Fact, Warning};
+use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
+use crate::msg;
+use crate::paths::{self, ExclusiveLock};
 use crate::project::SandboxName;
+use crate::registry::RegistryGuard;
 
 use crate::support::inventory::ProjectState;
 use crate::support::protection::ProtectionSnapshot;
@@ -15,7 +20,7 @@ pub struct Prepared {
     pub plan: DestroyPlan,
     /// 削除を終えたあとに示す再登録command。
     pub(super) re_register: String,
-    pub(super) paths: ProjectPaths,
+    pub(super) unregistration: Unregistration,
     pub(super) name: SandboxName,
     pub(super) state: ProjectState,
     /// 中立workspace directoryを置くhost側のroot。
@@ -23,7 +28,9 @@ pub struct Prepared {
     /// 削除直前の観測は、`prepare`が最初に観測したときと同じrootを見る必要がある。
     /// 両者が別のrootを見ると、同じ状態でもfingerprintが食い違いうる。
     pub(super) workspace_root: PathBuf,
-    pub(super) locked: select::Locked,
+    pub(super) missing_path: Option<PathBuf>,
+    /// metadataが無い案件は、確認後にregistry lockの下で状態を確かめ直す。
+    pub(super) locked: Option<select::Locked>,
     /// 最初に観測した状態指紋。`confirm`が明示確認と引き換えに`take`で消費する。
     ///
     /// `--force`の場合だけ`None`のままであり、`confirm`は確認を求めない。Sandboxが
@@ -37,11 +44,46 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    /// metadataが無い案件では、addによる再登録を除外できるようregistry lockを取る。
+    /// 確認を待つ間はlockを持たず、取得してから登録とmetadataの不在を確かめ直す。
+    pub(super) fn lock_recovery(&self, location: &ConfigLocation) -> Result<Option<RegistryGuard>> {
+        if self.locked.is_some() {
+            return Ok(None);
+        }
+        let target = &self.unregistration;
+        let guard = RegistryGuard::acquire(location)?;
+        if !guard
+            .registry()
+            .find(target.canonical_id())
+            .is_some_and(|entry| target.matches(entry))
+            || target.missing_path()? != self.missing_path
+        {
+            return Err(Error::single(
+                Diagnostic::new(
+                    ErrorId::ProtectionStateChanged,
+                    msg!(
+                        "error-destroy-registration-changed",
+                        project = self.plan.project
+                    ),
+                )
+                .remediation(msg!("remediation-protection-state-changed")),
+            ));
+        }
+        Ok(Some(guard))
+    }
+
+    pub fn missing_warning(&self) -> Option<Warning> {
+        let path = self.missing_path.as_deref()?;
+        let message = if path == self.unregistration.paths.root() {
+            msg!("destroy-missing-directory-warning")
+        } else {
+            msg!("destroy-missing-metadata-warning")
+        };
+        Some(Warning::text(message).fact(Fact::path(&paths::display(path))))
+    }
+
     /// 管理解除後にregistryから外す案件。
     pub fn unregistration(&self) -> Unregistration {
-        Unregistration {
-            paths: self.paths.clone(),
-            repository: self.locked.metadata.repository.clone(),
-        }
+        self.unregistration.clone()
     }
 }

@@ -10,6 +10,7 @@ use crate::support::select::{self};
 
 use crate::testing::outcome::{Checked, Refused, Required};
 
+use super::unregister::unregister;
 use super::*;
 use crate::boundary::host::{EnvPolicy, OutputPolicy, TimeoutClass};
 use crate::design::SilentProgress;
@@ -1348,6 +1349,56 @@ fn a_project_root_that_is_gone_entirely_loses_its_entry() -> Checked {
         registry.find(project.metadata.canonical_id()).is_none(),
         "the entry of a project that no longer exists is removed"
     );
+    Ok(())
+}
+
+#[test]
+fn recovery_stops_if_the_project_directory_returns_while_waiting_for_confirmation() -> Checked {
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    let moved = fixture.dir.path().join("moved.project");
+    std::fs::rename(project.paths.root(), &moved).required()?;
+    let host = FakeSbx::listings(&["[]"]);
+    let prepared = planned(&fixture, &host, false).required()?;
+
+    std::fs::rename(moved, project.paths.root()).required()?;
+    let error = prepared
+        .lock_recovery(&fixture.location)
+        .refused_because("the missing project returned before deletion")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProtectionStateChanged));
+    assert!(project.paths.metadata_file().is_file());
+    assert!(!host.removed_any());
+    Ok(())
+}
+
+#[test]
+fn recovery_stops_if_a_sandbox_appears_while_waiting_for_confirmation() -> Checked {
+    let clock = ScriptedClock::default();
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    std::fs::remove_dir_all(project.paths.root()).required()?;
+    let appeared = listed(&fixture, &project, "running")?;
+    let host = FakeSbx::listings(&["[]", &appeared]);
+    let mut prepared = planned(&fixture, &host, false).required()?;
+    let confirmation = confirm(
+        &mut prepared,
+        true,
+        &mut ScriptedConfirm::typing("example-org/example-repo"),
+    )
+    .required()?;
+
+    let error = execute(
+        &fixture.location,
+        &host,
+        prepared,
+        confirmation,
+        poll(&clock),
+        &mut SilentProgress,
+    )
+    .refused_because("registration cleanup was approved while the sandbox was absent")?;
+    assert_eq!(error.first_id(), Some(ErrorId::ProjectIncomplete));
+    assert!(!host.removed_any());
+    assert!(select::find(&fixture.location, &project_id("example-org/example-repo")?).is_ok());
     Ok(())
 }
 

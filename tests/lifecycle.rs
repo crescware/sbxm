@@ -437,6 +437,55 @@ fn destroy_force_says_what_it_skipped_and_leaves_the_project_unmanaged() -> Chec
 }
 
 #[test]
+fn destroy_force_can_remove_a_sandbox_whose_project_directory_is_missing() -> Checked {
+    let host = Host::new()?;
+    let sandbox = host.registered()?;
+    host.sandbox_is_running(&sandbox)?;
+    std::fs::remove_dir_all(host.project_root()).required_because("remove the project root")?;
+
+    let normal = host.run(&["--lang", "en", "destroy", PROJECT])?;
+    assert_eq!(normal.code, 1, "{}{}", normal.stdout, normal.stderr);
+    assert!(
+        normal.stderr.contains("sbxm destroy --force"),
+        "{}",
+        normal.stderr
+    );
+    assert!(host.registry()?.contains(PROJECT));
+    assert!(!host.invocations()?.contains("--request DELETE"));
+
+    let force = host.run(&["--lang", "en", "destroy", "--force", PROJECT])?;
+    assert_eq!(force.code, 0, "{}{}", force.stdout, force.stderr);
+    assert!(host.invocations()?.contains("--request DELETE"));
+    assert!(!host.registry()?.contains(PROJECT));
+    assert!(!host.project_root().exists());
+    host.registered()?;
+    Ok(())
+}
+
+#[test]
+fn destroy_can_clear_missing_metadata_and_keep_the_host_clone() -> Checked {
+    for remove_metadata_dir in [false, true] {
+        let host = Host::new()?;
+        host.registered()?;
+        let metadata_dir = host.project_root().join(".sbxm");
+        if remove_metadata_dir {
+            std::fs::remove_dir_all(metadata_dir)
+                .required_because("remove the metadata directory")?;
+        } else {
+            std::fs::remove_file(metadata_dir.join("project.yaml"))
+                .required_because("remove only the metadata file")?;
+        }
+
+        let run = host.run(&["--lang", "en", "destroy", "--force", PROJECT])?;
+        assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
+        assert!(!host.registry()?.contains(PROJECT));
+        assert!(host.project_root().join("example-repo/.git").is_dir());
+        assert!(!host.invocations()?.contains("--request DELETE"));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_sandbox_that_cannot_be_deleted_keeps_the_project_managed() -> Checked {
     let host = Host::new()?;
     let sandbox = host.registered()?;

@@ -22,16 +22,21 @@ pub fn unregister(
     location: &ConfigLocation,
     unregistration: &Unregistration,
 ) -> Result<Option<Warning>> {
-    let mut guard = RegistryGuard::acquire(location)?;
-    let canonical = unregistration.canonical_id();
-    let Some(entry) = guard.registry().find(canonical) else {
-        return Ok(None);
-    };
-    if !still_unmanaged(entry, unregistration)? {
-        return Ok(Some(registered_again(entry)));
+    unregistration.remove(&mut RegistryGuard::acquire(location)?)
+}
+
+impl Unregistration {
+    pub(super) fn remove(&self, guard: &mut RegistryGuard) -> Result<Option<Warning>> {
+        let canonical = self.canonical_id();
+        let Some(entry) = guard.registry().find(canonical) else {
+            return Ok(None);
+        };
+        if !still_unmanaged(entry, self)? {
+            return Ok(Some(registered_again(entry)));
+        }
+        guard.remove(canonical)?;
+        Ok(None)
     }
-    guard.remove(canonical)?;
-    Ok(None)
 }
 
 /// この実行が解いた管理が、registry lockの下でも維持されているか。
@@ -40,9 +45,7 @@ pub fn unregister(
 /// metadataが戻っていれば案件は再び管理下にあり、entryは新しい登録意図を指している。
 /// 観測できなければ、維持されていると推測しない。
 fn still_unmanaged(entry: &RegistryEntry, unregistration: &Unregistration) -> Result<bool> {
-    if entry.project_root() != unregistration.paths.root()
-        || !entry.repository().same_target(&unregistration.repository)
-    {
+    if !unregistration.matches(entry) {
         return Ok(false);
     }
     let root = unregistration.paths.root();
