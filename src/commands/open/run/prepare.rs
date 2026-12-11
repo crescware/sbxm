@@ -7,7 +7,7 @@ use crate::design::{Fact, Warning};
 use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
 use crate::metadata::ProjectMetadata;
 use crate::msg;
-use crate::project::{ProjectId, SandboxLayout};
+use crate::project::{ProjectId, SandboxLayout, SandboxName};
 
 use crate::design::ProgressSink;
 use crate::support::inventory::{self, Poll, ProjectState};
@@ -20,10 +20,10 @@ use super::{OpenSelection, Prepared};
 ///
 /// 1. 対象を引数またはpromptで解決し、必要なら案件とindexを1画面で選ぶ
 /// 2. project lockを取得する
-/// 3. 外側の状態を観測し、中断した初回構築があれば同じopenで再開する
+/// 3. 外側の状態を観測し、起動や内部検査に必要なworkspaceが消えていれば復元する
 /// 4. 必要な準備中はexclusive session leaseを保持する
-/// 5. runningでなければworkspaceを検証・復元して起動する
-/// 6. 不足する初回構築またはmanaged worktreeを完成させる
+/// 5. 停止中のSandboxを起動する
+/// 6. 初回構築を完了するか、既存Sandboxの内部の不足を補う
 /// 7. exclusive leaseをshared session leaseへ引き継ぐ
 /// 8. hostのSSH `Agentが届かないことをSandboxの中から確認する`
 /// 9. managed worktreeをmetadataとGitから検証する
@@ -139,7 +139,7 @@ fn prepare_runtime(
     let mut entries = daemon::list(host)?;
     let state = inventory::state_of(&entries, &locked.metadata, workspace_root)?;
     let mut warnings = Vec::new();
-    if state == ProjectState::Stopped
+    if workspace_needs_restore(host, workspace_root, &locked.metadata.sandbox_name(), state)?
         && let Some(warning) = restore_workspace(&entries, &locked.metadata, workspace_root)?
     {
         warnings.push(warning);
@@ -267,9 +267,8 @@ fn complete_missing_interior(
         progress,
     )?;
     completed.require_safe()?;
-    // workspaceが確認できないままだと、内部は補ったあとも観測不能のまま残る。それは
-    // この経路が直せなかった欠落ではなく、動いているSandboxの中を推測で読まなかった
-    // だけである。ここで拒否せず、接続はそのまま進める。
+    // 外部からworkspaceを消されると、補った結果は観測できない。その場合も接続前の
+    // 内部検査を行い、Sandboxが応えるかを確かめる。
     if !completed.is_complete() && !completed.interior_is_unobservable() {
         return Err(provisioning::require_open(
             &locked.metadata,
@@ -310,6 +309,32 @@ fn handover_plan(layout: &SandboxLayout) -> Vec<Vec<String>> {
     let mut commands = sandbox::ssh_agent_commands();
     commands.push(worktree::list_command(layout));
     commands
+}
+
+fn workspace_needs_restore(
+    host: &dyn HostEnvironment,
+    workspace_root: &Path,
+    name: &SandboxName,
+    state: ProjectState,
+) -> Result<bool> {
+    match state {
+        ProjectState::NotCreated => Ok(false),
+        ProjectState::Stopped => Ok(true),
+        ProjectState::Running => {
+            if sandbox::workspace_exists(workspace_root, name)? {
+                return Ok(false);
+            }
+            // 稼働中のmountはhost側のdirectoryが消えても使えることがある。sbx execが
+            // 検査を起動できない場合は、内部の準備に進む前にmount元を復元する。
+            let probe = sandbox::exec_with_timeout(
+                host,
+                name.as_str(),
+                &["printenv", "SSH_AUTH_SOCK"],
+                TimeoutClass::Probe,
+            )?;
+            Ok(sandbox::inner_exit_code(&probe).is_none())
+        }
+    }
 }
 
 fn restore_workspace(

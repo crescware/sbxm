@@ -621,16 +621,32 @@ fn a_stopped_project_whose_workspace_is_gone_is_restored_and_started() -> Checke
 }
 
 #[test]
-fn a_running_project_is_opened_even_though_its_workspace_is_not_observed() -> Checked {
+fn a_missing_workspace_that_blocks_running_exec_is_restored_without_restart() -> Checked {
     let fixture = Fixture::new()?;
-    let project = fixture.register("example-org/example-repo")?;
-    // 動いているSandboxは起動し直さない。hostのdirectoryが消えていても、動いている
-    // mountが壊れているかは観測しておらず、推測で接続を拒まない。
+    let project = fixture.register("Example-Org/Example-Repo")?;
+    let workspace = fixture.workspace_root.join(project.sandbox.as_str());
     let running = format!("[{}]", fixture.declared_entry(&project, "running"));
-    let host = ready(FakeSbx::listing(&running), &project)?;
+    let host = ready(FakeSbx::listing(&running), &project)?.answering_in_turn(
+        &format!("exec {} -- printenv SSH_AUTH_SOCK", project.sandbox),
+        &[(125, ""), (1, "")],
+    );
 
     let prepared = prepare_for(&fixture, &host).required_because("prepare")?;
 
+    assert!(
+        workspace.is_dir(),
+        "the missing host mount point is restored"
+    );
+    assert!(prepared.provisioned.is_none());
+    assert_eq!(
+        prepared
+            .warnings
+            .first()
+            .required_because("open reports the restored mount point")?
+            .description
+            .id,
+        "warning-workspace-restored"
+    );
     assert_eq!(prepared.ssh_host, format!("{}.sbx", project.sandbox));
     assert!(
         !host.ran("/bin/true"),
