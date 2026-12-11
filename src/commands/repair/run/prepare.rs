@@ -31,6 +31,7 @@ pub fn prepare(
         "progress-project-lock",
         project = candidate.display_id()
     ));
+    candidate.require_registered_root()?;
     let locked = candidate.lock()?;
     crate::support::files::PendingUpdate::require_clean(&locked.paths)?;
     crate::support::generation::require_no_rebuild(&locked.metadata)?;

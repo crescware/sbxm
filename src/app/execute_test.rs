@@ -109,7 +109,10 @@ fn every_normal_command_reaches_the_command_that_reads_the_configuration() -> Ch
             project: Some(project.clone()),
         }),
         Command::Sync(Some(project.clone())),
-        Command::Repair(Some(project.clone())),
+        Command::Repair(crate::commands::repair::Args {
+            project: Some(project.clone()),
+            relocate_to: None,
+        }),
         Command::Rebuild(Some(project.clone())),
         Command::Open(open::Args {
             project: Some(project.clone()),

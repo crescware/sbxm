@@ -1,9 +1,8 @@
 use std::path::Path;
 
-use crate::boundary::host::{HostEnvironment, TimeoutClass};
+use crate::boundary::host::HostEnvironment;
 use crate::diagnostics::Result;
 use crate::metadata::ProjectMetadata;
-use crate::msg;
 
 use crate::design::ProgressSink;
 
@@ -25,10 +24,5 @@ pub fn start(
     let name = metadata.sandbox_name();
     require_workspace(metadata, &name, workspace_root)?;
 
-    progress.step(msg!("progress-starting-sandbox"));
-    let command = sandbox::relayed(&["exec", name.as_str(), "--", "/bin/true"])
-        .timeout(TimeoutClass::SandboxLifecycle);
-    host.run_with_terminal(&command, progress)?
-        .require_success()?;
-    Ok(())
+    sandbox::start(host, &name, progress)
 }

@@ -65,7 +65,10 @@ fn commands(explicit: bool) -> Checked<Vec<Command>> {
             topic: explicit.then_some(guide::Topic::CredentialRotation),
             project: project.clone(),
         }),
-        Command::Repair(project.clone()),
+        Command::Repair(crate::commands::repair::Args {
+            project: project.clone(),
+            relocate_to: None,
+        }),
         Command::Sync(project.clone()),
         Command::Rebuild(project.clone()),
         Command::Stop(project.clone().into_iter().collect()),
@@ -99,9 +102,7 @@ fn execute(
         Command::Apply(args) => apply::exec(args, context, ui, host, prompt),
         Command::Sync(project) => super::sync::exec(project.as_ref(), context, ui, host, prompt),
         Command::Guide(args) => guide::exec(args, context, ui, host, prompt),
-        Command::Repair(project) => {
-            super::repair::exec(project.as_ref(), context, ui, host, prompt)
-        }
+        Command::Repair(args) => super::repair::exec(args, context, ui, host, prompt),
         Command::Rebuild(project) => {
             super::rebuild::exec(project.as_ref(), context, ui, host, prompt)
         }

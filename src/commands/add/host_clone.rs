@@ -58,6 +58,15 @@ impl HostClone {
             }
         }
     }
+    /// Verify an existing host clone without creating a repository.
+    pub(crate) fn verify(
+        host: &dyn HostEnvironment,
+        paths: &ProjectPaths,
+        repository: &RepositoryIdentity,
+        progress: &mut dyn ProgressSink,
+    ) -> Result<()> {
+        inspect(host, paths, repository, &paths.host_clone(), progress)
+    }
 }
 
 fn clone(

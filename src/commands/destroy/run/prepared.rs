@@ -24,6 +24,7 @@ pub struct Prepared {
     pub(super) name: SandboxName,
     pub(super) state: ProjectState,
     /// metadataの無い案件をforceで削除するとき、最初に照合したSandboxの個体。
+    pub(super) connection: Option<crate::metadata::ConnectionRecord>,
     pub(super) recovery_runtime_id: Option<String>,
     /// 中立workspace directoryを置くhost側のroot。
     ///
@@ -59,6 +60,7 @@ impl Prepared {
             .find(target.canonical_id())
             .is_some_and(|entry| target.matches(entry))
             || target.missing_path()? != self.missing_path
+            || target.connection(self.recovery_runtime_id.as_deref())? != self.connection
         {
             return Err(Error::single(
                 Diagnostic::new(

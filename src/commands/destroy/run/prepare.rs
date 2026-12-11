@@ -15,7 +15,7 @@ use crate::support::{daemon, repository};
 
 use crate::commands::destroy::Selection;
 
-use super::{DestroyPlan, Prepared, Unregistration, keeps, re_register, removes};
+use super::{DestroyPlan, Prepared, Unregistration, keeps, removes};
 
 /// 対象を特定し、削除して良い状態であることを確かめる。
 ///
@@ -66,6 +66,7 @@ pub fn prepare(
     progress.step(msg!("progress-inspect-sandbox"));
     let (observed, recovery_runtime_id) =
         observe(host, &name, workspace_root, force && locked.is_none())?;
+    let connection = target.connection(recovery_runtime_id.as_deref())?;
 
     let (worktrees, confirmable_losses, snapshot, session_lease, started) = if force {
         // `--force`は保護ゲートとsession leaseを意図的に迂回する別操作であり、通常経路の観測は行わない。
@@ -122,6 +123,7 @@ pub fn prepare(
         confirmable_losses,
         removes: removes(
             locked.as_ref().map(|locked| &locked.paths),
+            connection.as_ref().map(|_| target.paths.connection_file()),
             &target.repository,
             &name,
             state,
@@ -131,13 +133,11 @@ pub fn prepare(
 
     Ok(Prepared {
         plan,
-        re_register: match metadata {
-            Some(metadata) => re_register(&target.paths, metadata)?,
-            None => format!("sbxm add {}", target.repository.add_arguments()),
-        },
+        re_register: target.re_register(metadata)?,
         unregistration: target,
         name,
         state,
+        connection,
         recovery_runtime_id,
         workspace_root: workspace_root.to_path_buf(),
         missing_path,

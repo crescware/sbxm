@@ -11,7 +11,11 @@ use super::{ProjectMetadata, parse};
 /// metadataをread-onlyで読む。存在しなければ`None`。
 pub fn load(paths: &ProjectPaths) -> Result<Option<ProjectMetadata>> {
     let path = paths.metadata_file();
-    match read_optional(&path)? {
+    let document = read_optional(&path)?;
+    if super::ConnectionRecord::exists(paths)? {
+        return Err(super::ConnectionRecord::requires_baseline(paths));
+    }
+    match document {
         Some(text) => Ok(Some(parse(&text, &path)?)),
         None => Ok(None),
     }

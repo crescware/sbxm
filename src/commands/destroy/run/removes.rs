@@ -14,6 +14,7 @@ use super::Target;
 /// 分けると、確認の前に見せる内容がhostへの問い合わせの成否に左右される。
 pub(super) fn removes(
     paths: Option<&ProjectPaths>,
+    connection_file: Option<std::path::PathBuf>,
     repository: &RepositoryIdentity,
     name: &SandboxName,
     state: ProjectState,
@@ -37,6 +38,9 @@ pub(super) fn removes(
         removes.push(Target::Path(paths::display(&paths.metadata_file())));
         removes.push(Target::Path(paths::display(&paths.lock_file())));
         removes.push(Target::Path(paths::display(&paths.cache_dir())));
+    }
+    if let Some(path) = connection_file {
+        removes.push(Target::Path(paths::display(&path)));
     }
     removes.push(Target::Described(msg!("destroy-target-registration")));
     removes

@@ -143,8 +143,12 @@ fn check_entry(
             .required()?;
         }
         Entry::Repair => {
+            let args = repair::Args {
+                project: Some(project),
+                relocate_to: None,
+            };
             assert_eq!(
-                repair::exec(Some(&project), &context, &mut ui, &host, &mut prompt),
+                repair::exec(&args, &context, &mut ui, &host, &mut prompt),
                 ExitCode::Success
             );
         }

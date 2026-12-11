@@ -34,13 +34,17 @@ pub enum SandboxOrigin {
 
 impl SandboxOrigin {
     pub fn of(metadata: &ProjectMetadata) -> Result<SandboxOrigin> {
-        match metadata.repository.host_path() {
+        Self::from_repository(&metadata.repository)
+    }
+
+    pub fn from_repository(identity: &crate::repository::RepositoryIdentity) -> Result<Self> {
+        match identity.host_path() {
             None => Ok(SandboxOrigin::Github(ProjectId::parse(
-                &metadata.display_id(),
+                &identity.display_id(),
             )?)),
             Some(repository) => Ok(SandboxOrigin::Host {
                 repository: repository.to_path_buf(),
-                project: metadata.display_id(),
+                project: identity.display_id(),
             }),
         }
     }

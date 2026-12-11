@@ -24,6 +24,16 @@ impl Unregistration {
         self.repository.canonical_id()
     }
 
+    pub(super) fn re_register(
+        &self,
+        metadata: Option<&crate::metadata::ProjectMetadata>,
+    ) -> Result<String> {
+        match metadata {
+            Some(metadata) => super::re_register(&self.paths, metadata),
+            None => Ok(format!("sbxm add {}", self.repository.add_arguments())),
+        }
+    }
+
     pub(super) fn matches(&self, entry: &RegistryEntry) -> bool {
         entry.project_root() == self.paths.root()
             && entry.repository().same_target(&self.repository)
@@ -48,8 +58,36 @@ impl Unregistration {
         }
     }
 
+    pub(super) fn connection(
+        &self,
+        runtime: Option<&str>,
+    ) -> Result<Option<crate::metadata::ConnectionRecord>> {
+        if crate::metadata::ConnectionRecord::exists(&self.paths)? {
+            let record = crate::metadata::ConnectionRecord::read(&self.paths, &self.repository)?;
+            if runtime.is_some_and(|id| id != record.runtime_id) {
+                return Err(Error::new(
+                    ErrorId::ProtectionStateChanged,
+                    msg!(
+                        "error-relocation-runtime",
+                        sandbox = crate::project::SandboxName::derive(self.canonical_id())
+                    ),
+                ));
+            }
+            return Ok(Some(record));
+        }
+        Ok(None)
+    }
+
     pub(super) fn recovery_requires_force(&self, missing_path: Option<&Path>) -> Error {
         let project = self.repository.display_id();
+        let mut remediation = Remediation::new();
+        if missing_path == Some(self.paths.root()) {
+            remediation = remediation
+                .explain(msg!("remediation-relocation-missing"))
+                .try_run(format!(
+                    "sbxm repair {project} --relocate-to <new-project-root>"
+                ));
+        }
         Error::single(
             Diagnostic::new(
                 ErrorId::ProjectIncomplete,
@@ -59,7 +97,8 @@ impl Unregistration {
                 missing_path.unwrap_or(self.paths.root()),
             )))
             .remediation(
-                Remediation::text(msg!("remediation-destroy-missing-metadata"))
+                remediation
+                    .explain(msg!("remediation-destroy-missing-metadata"))
                     .try_run(format!("sbxm destroy --force {project}")),
             ),
         )

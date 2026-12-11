@@ -84,8 +84,8 @@ pub(super) fn execute(invocation: Invocation, command: Result<Command>) -> ExitC
         Command::Guide(args) => {
             crate::commands::guide::exec(&args, &context, &mut ui, host, &mut prompt)
         }
-        Command::Repair(project) => {
-            crate::commands::repair::exec(project.as_ref(), &context, &mut ui, host, &mut prompt)
+        Command::Repair(args) => {
+            crate::commands::repair::exec(&args, &context, &mut ui, host, &mut prompt)
         }
         Command::Rebuild(project) => {
             crate::commands::rebuild::exec(project.as_ref(), &context, &mut ui, host, &mut prompt)
