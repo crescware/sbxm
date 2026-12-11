@@ -192,14 +192,15 @@ fn validate(
         ));
     }
     let overlaps = |p: &Path| destination.starts_with(p) || p.starts_with(destination);
-    if registry
+    for root in registry
         .entries()
         .iter()
-        .any(|entry| overlaps(&paths::real_path(entry.project_root())))
-        || overlaps(&paths::real_path(context.workspace_root))
-        || overlaps(&paths::real_path(&context.location.dir()))
+        .map(RegistryEntry::project_root)
+        .chain([context.workspace_root, &context.location.dir()])
     {
-        return Err(RelocationTarget::invalid(destination));
+        if overlaps(&physical_path(root)?) {
+            return Err(RelocationTarget::invalid(destination));
+        }
     }
     for parent in destination.ancestors().skip(1) {
         let ancestor = ProjectPaths::at(parent, source.canonical_id());
@@ -211,6 +212,26 @@ fn validate(
         }
     }
     Ok(())
+}
+
+/// Resolve the existing prefix even when the registered directory itself was deleted.
+/// On macOS the recorded prefix may be /var while the destination resolves under /private/var.
+fn physical_path(path: &Path) -> Result<PathBuf> {
+    for ancestor in path.ancestors() {
+        match ancestor.canonicalize() {
+            Ok(real) => {
+                let suffix = path.strip_prefix(ancestor).map_err(|_| changed())?;
+                return Ok(real.join(suffix));
+            }
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && !paths::is_symlink(ancestor) => {
+            }
+            Err(error) => {
+                return Err(PathScope::ProjectPath.unreadable_error(ancestor, &error.to_string()));
+            }
+        }
+    }
+    Err(RelocationTarget::invalid(path))
 }
 
 fn changed() -> Error {
