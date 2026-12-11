@@ -199,6 +199,7 @@ error_ids! {
     OpenSessionActive => "open-session-active",
 
     // --- 案件のhost path ---
+    ProjectRegisteredElsewhere => "project-registered-elsewhere",
     ProjectPathCollision => "project-path-collision",
     WorkingDirectoryUnusable => "working-directory-unusable",
     ProjectPathSymlink => "project-path-symlink",

@@ -11,6 +11,7 @@ mod choose_git_identity;
 mod choose_language;
 mod command_line;
 pub mod exec;
+mod exec_at;
 mod host_clone;
 mod identity_prompt;
 mod local_repository;
@@ -20,9 +21,9 @@ pub mod print;
 mod prompt_ui;
 mod register;
 mod registration;
+mod require_add_location;
 pub mod run;
 mod target_configuration;
-mod was_already_registered;
 
 pub use add_output::AddOutput;
 pub use add_request::AddRequest;
@@ -35,6 +36,7 @@ pub(super) use choose_git_identity::choose_git_identity;
 pub(super) use choose_language::choose_language;
 pub(crate) use command_line::CommandLine as CommandLineParser;
 pub use exec::exec;
+use exec_at::exec_at;
 pub(crate) use host_clone::HostClone;
 pub use identity_prompt::IdentityPrompt;
 pub use local_repository::LocalRepository;
@@ -42,8 +44,8 @@ use observe::observe;
 use presence::Presence;
 pub use register::register;
 pub use registration::Registration;
+use require_add_location::require_add_location;
 pub use target_configuration::TargetConfiguration;
-use was_already_registered::was_already_registered;
 
 #[cfg(test)]
 #[path = "command_line_test.rs"]

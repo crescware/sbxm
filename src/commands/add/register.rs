@@ -45,11 +45,10 @@ pub fn register(
     // registryが記録したrepositoryは、この先metadataと突き合わせる正本になる。project
     // rootはentryそのものか、entryとして記録した候補そのものであり、registry lockを
     // 保持しているあいだに他から書き換わることはない。
-    let (paths, registered) = if let Some(entry) = guard.registry().find(&canonical) {
-        // 登録済みなら、実行時の配置規則から新しい候補pathを作らない。
+    let paths = ProjectPaths::derive(parent, &canonical);
+    let registered = if let Some(entry) = guard.registry().find(&canonical) {
+        super::require_add_location(entry, &paths, None)?;
         require_same_registration(entry.repository(), &request.repository)?;
-        let registered = entry.repository().clone();
-        let paths = ProjectPaths::at(entry.project_root(), &canonical);
         // 保存されたabsolute pathでも、そこにあるものを観測してから使う。
         // rootがまだ無い中断点からの再開だけが、作成工程から続けられる。
         match observe(paths.root())? {
@@ -58,22 +57,23 @@ pub fn register(
             }
             Presence::Absent => {}
         }
-        (paths, registered)
+        entry.repository().clone()
     } else {
         require_start_branch(&target, &request.repository)?;
-        // cwdを使うのは新規canonical project IDの登録時だけである。
-        let candidate = ProjectPaths::derive(parent, &canonical);
-        require_outside_repository(&candidate, request)?;
-        check_new_registration(guard.registry(), &candidate, &canonical)?;
+        require_outside_repository(&paths, request)?;
+        check_new_registration(guard.registry(), &paths, &canonical)?;
         guard.insert(RegistryEntry::new(
-            candidate.root(),
+            paths.root(),
             request.repository.clone(),
         )?)?;
-        (candidate, request.repository.clone())
+        request.repository.clone()
     };
 
     paths::ensure_directory(paths.root())?;
     paths::ensure_private_dir(&paths.sbxm_dir(), PRIVATE_DIR_MODE, PathScope::ProjectPath)?;
+    // Check the existing project before creating the cache or lock. The locked read below
+    // decides whether the request can resume if another command changed the metadata.
+    metadata::load(&paths)?;
     paths::ensure_private_dir(&paths.cache_dir(), PRIVATE_DIR_MODE, PathScope::ProjectPath)?;
 
     let lock = paths.acquire_lock()?;
@@ -93,6 +93,7 @@ pub fn register(
 
     let dockerfile_sha256 = adopt_dockerfile(&paths)?;
 
+    let already_registered = stored.is_some();
     let metadata = if let Some(stored) = stored {
         stored
     } else {
@@ -119,6 +120,7 @@ pub fn register(
     drop(guard);
 
     Ok(Registration {
+        already_registered,
         paths,
         sandbox,
         metadata,

@@ -8,6 +8,7 @@ use crate::project::SandboxName;
 /// 直列化される。
 #[derive(Debug)]
 pub struct Registration {
+    pub(super) already_registered: bool,
     pub paths: ProjectPaths,
     pub sandbox: SandboxName,
     pub metadata: ProjectMetadata,

@@ -1,4 +1,4 @@
-use crate::commands::add::{BUNDLED_DOCKERFILE, register, was_already_registered};
+use crate::commands::add::{BUNDLED_DOCKERFILE, register};
 use crate::diagnostics::ErrorId;
 use crate::hash::sha256_hex;
 use crate::metadata::{self, CreationMode};
@@ -686,32 +686,24 @@ fn the_same_parent_directory_holds_more_than_one_repository() -> Checked {
 }
 
 #[test]
-fn a_re_run_uses_the_stored_root_whatever_directory_it_is_run_from() -> Checked {
+fn a_re_run_from_another_parent_preserves_both_locations_and_the_registry() -> Checked {
     let setup = setup()?;
-    let first = register(
-        &setup.location,
-        &setup.parent,
-        &request("example-org/example-repo", None, None)?,
-        &identity(),
-    )?;
-    let stored = first.paths.root().to_path_buf();
-    drop(first);
-
-    // 別の親directoryから実行しても、保存済みrootだけを対象にする。
-    let elsewhere = tempfile::tempdir().required_because("another parent directory")?;
-    let again = register(
-        &setup.location,
-        &ProjectParent::at(elsewhere.path()).required_because("valid parent directory")?,
-        &request("example-org/example-repo", None, None)?,
-        &identity(),
-    )?;
-    assert_eq!(again.paths.root(), stored);
-    drop(again);
-    assert_eq!(
-        fs::read_dir(elsewhere.path()).required()?.count(),
-        0,
-        "a registered project is never re-placed by where the command ran"
-    );
+    let request = request("example-org/example-repo", None, None)?;
+    let original = register(&setup.location, &setup.parent, &request, &identity())?.paths;
+    let elsewhere = tempfile::tempdir()?;
+    let parent = ProjectParent::at(elsewhere.path())?;
+    let registry = fs::read(setup.location.registry_file())?;
+    for old_root_exists in [true, false] {
+        if !old_root_exists {
+            fs::remove_dir_all(original.root())?;
+        }
+        let before = snapshot(setup.dir.path())?;
+        let error = register(&setup.location, &parent, &request, &identity()).refused()?;
+        assert_eq!(error.first_id(), Some(ErrorId::ProjectRegisteredElsewhere));
+        assert_eq!(fs::read_dir(elsewhere.path())?.count(), 0);
+        assert_eq!(snapshot(setup.dir.path())?, before);
+        assert_eq!(fs::read(setup.location.registry_file())?, registry);
+    }
     Ok(())
 }
 
@@ -805,46 +797,17 @@ fn a_candidate_root_that_cannot_be_observed_is_never_taken_for_a_free_one() -> C
 }
 
 #[test]
-fn a_registered_root_is_observed_before_its_metadata_is_read() -> Checked {
+fn only_an_existing_registration_with_metadata_counts_as_already_registered() -> Checked {
     let setup = setup()?;
     let request = request("example-org/example-repo", None, None)?;
-    let registration = register(&setup.location, &setup.parent, &request, &identity())?;
-    let root = registration.paths.root().to_path_buf();
-    drop(registration);
-
-    assert!(
-        was_already_registered(&setup.location, &request.repository)
-            .required_because("observe the root")?,
-        "a registered project with metadata was already registered"
-    );
-
-    // rootがまだ無い中断点は、登録途中であって登録済みではない。
-    fs::remove_dir_all(&root).required_because("undo the project root")?;
-    assert!(
-        !was_already_registered(&setup.location, &request.repository)
-            .required_because("observe the root")?
-    );
-
-    // rootがsymlinkであれば、その先のmetadataを読みに行かない。
-    let elsewhere = setup.dir.path().join("elsewhere");
-    fs::create_dir_all(elsewhere.join(".sbxm")).required()?;
-    std::os::unix::fs::symlink(&elsewhere, &root).required()?;
-    let error = was_already_registered(&setup.location, &request.repository)
-        .refused_because("a symlinked project root is refused")?;
-    assert_eq!(error.first_id(), Some(ErrorId::ProjectPathSymlink));
-
-    // 通常のdirectoryでないrootも、読む前に観測して拒否する。
-    fs::remove_file(&root).required()?;
-    fs::write(&root, b"not a project root\n").required()?;
-    let error = was_already_registered(&setup.location, &request.repository)
-        .refused_because("a root that is not a directory is refused")?;
-    assert_eq!(error.first_id(), Some(ErrorId::ProjectPathUnexpectedType));
-
-    // registryにない案件は、rootを観測するまでもなく未登録である。
-    assert!(
-        !was_already_registered(&setup.location, &ssh_repository("other-org/other-repo")?)
-            .required_because("the registry answers on its own")?
-    );
+    let register = || register(&setup.location, &setup.parent, &request, &identity());
+    let first = register()?;
+    assert!(!first.already_registered);
+    let root = first.paths.root().to_owned();
+    drop(first);
+    assert!(register()?.already_registered);
+    fs::remove_dir_all(root)?;
+    assert!(!register()?.already_registered);
     Ok(())
 }
 
@@ -884,8 +847,7 @@ fn a_repository_on_the_host_is_registered_without_being_cloned() -> Checked {
 
 #[test]
 fn a_repository_on_the_host_is_not_added_from_inside_itself() -> Checked {
-    // 案件directoryを利用者のworking treeの中に作らない。登録済みの案件は、repositoryの
-    // 中から続けても案件directoryを新しく作らないため、そのまま続ける。
+    // 案件directoryを利用者のworking treeの中に作らない。別の場所に登録済みでも同じ規則を使う。
     let setup = setup()?;
     let repository = fs::canonicalize(setup.dir.path()).required()?.join("app");
     fs::create_dir_all(&repository).required()?;
@@ -904,17 +866,15 @@ fn a_repository_on_the_host_is_not_added_from_inside_itself() -> Checked {
     assert_eq!(error.first_id(), Some(ErrorId::ProjectInsideRepository));
     assert!(!repository.join("app.project").exists());
     assert!(
-        !was_already_registered(&setup.location, &inside.repository).required()?,
+        crate::registry::load(&setup.location)?.entries().is_empty(),
         "nothing is recorded"
     );
 
     let mut outside = inside.clone();
     outside.parent_inside_repository = false;
     drop(register(&setup.location, &setup.parent, &outside, &identity()).required()?);
-    drop(
-        register(&setup.location, &parent, &inside, &identity())
-            .required_because("a registered project resumes where it was recorded")?,
-    );
+    let error = register(&setup.location, &parent, &inside, &identity()).refused()?;
+    assert!(error.contains_id(ErrorId::ProjectRegisteredElsewhere));
     assert!(!repository.join("app.project").exists());
     Ok(())
 }
@@ -931,7 +891,7 @@ fn a_detached_host_repository_is_not_recorded_but_a_registered_one_resumes() -> 
     let error = register(&setup.location, &setup.parent, &detached, &identity())
         .refused_because("there is no branch to start from")?;
     assert_eq!(error.first_id(), Some(ErrorId::HostRepositoryDetached));
-    assert!(!was_already_registered(&setup.location, &local).required()?);
+    assert!(crate::registry::load(&setup.location)?.entries().is_empty());
 
     let mut on_branch = from(local, None, None);
     on_branch.start_branch = Some("main".to_string());
@@ -1072,13 +1032,14 @@ fn a_broken_registered_project_is_neither_repaired_nor_adopted_by_a_re_run() -> 
     for (case, expected, breakage) in cases {
         let setup = setup()?;
         let (projects, paths) = registered_under_projects(&setup)?;
+        let parent = ProjectParent::at(&projects)?;
         breakage(&projects, &paths)?;
         let before = snapshot(setup.dir.path())?;
         let registry = fs::read(setup.location.registry_file()).required()?;
 
         let error = register(
             &setup.location,
-            &setup.parent,
+            &parent,
             &request("example-org/example-repo", None, None)?,
             &identity(),
         )
@@ -1102,14 +1063,15 @@ fn a_dockerfile_that_cannot_be_read_is_not_replaced_by_the_bundled_one() -> Chec
         return Ok(());
     }
     let setup = setup()?;
-    let (_, paths) = registered_under_projects(&setup)?;
+    let (projects, paths) = registered_under_projects(&setup)?;
+    let parent = ProjectParent::at(&projects)?;
     fs::write(paths.dockerfile(), "FROM scratch\n").required()?;
     chmod(&paths.dockerfile(), 0o000)?;
     let stored = fs::read(paths.metadata_file()).required()?;
 
     let outcome = register(
         &setup.location,
-        &setup.parent,
+        &parent,
         &request("example-org/example-repo", None, None)?,
         &identity(),
     );
@@ -1184,13 +1146,14 @@ fn a_run_that_cannot_tell_or_record_the_registration_clones_nothing() -> Checked
     for (case, expected, breakage) in cases {
         let setup = setup()?;
         let (projects, paths) = registered_under_projects(&setup)?;
+        let parent = ProjectParent::at(&projects)?;
         breakage(&setup.location, &projects, &paths)?;
         let before = snapshot(setup.dir.path())?;
         let host = crate::testing::host::FakeSbx::listing("[]");
 
         let error = super::run(
             &setup.location,
-            &setup.parent,
+            &parent,
             &request("example-org/example-repo", None, None)?,
             &identity(),
             &host,
