@@ -420,7 +420,7 @@ SSH設定の観測と承認されたSSH修復は例外です。利用状況の�
 | `sbxm files add\|ls\|rm ...` | すべてのSandboxへ配置するホスト側のファイルを宣言、一覧、または宣言を外す |
 | `sbxm files pull <destination> [<project-id>]` | 宣言ファイルについて、案件のSandbox側の内容とホスト側のファイルの差分を示し、選べばホスト側のファイルへ採用する |
 | `sbxm apply [<project-id>] ...` | 宣言済みファイルを配置するか、managed worktreeを追加する。`--files --all`で登録済みのすべての案件へ配置する |
-| `sbxm repair [<project-id>] [--relocate-to <path>]` | 中断した構築を再開する。登録先ディレクトリを消した場合は、`--relocate-to` に新しい案件ディレクトリを指定して既存のSandboxへの接続を復旧する |
+| `sbxm repair [<project-id>] [--relocate-to <path>]` | 中断した構築を再開する。登録先ディレクトリを移動した場合は、`--relocate-to` に移動先を指定して登録先を切り替える。消した場合は、`--relocate-to` に新しい案件ディレクトリを指定して既存のSandboxへの接続を復旧する |
 | `sbxm rebuild [<project-id>]` | Dockerfileから案件のSandboxを作り直す（元の書き込み可能な層は失われる） |
 | `sbxm destroy [<project-id>]` | Sandboxを破棄して案件を管理対象から外し、host cloneとDockerfileは残す |
 

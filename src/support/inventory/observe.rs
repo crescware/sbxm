@@ -2,11 +2,11 @@ use std::path::Path;
 
 use crate::boundary::host::protocol::SandboxEntry;
 use crate::diagnostics::Result;
-use crate::metadata::{self};
+use crate::metadata::{self, ConnectionRecord};
 use crate::paths::ProjectPaths;
 use crate::registry::RegistryEntry;
 
-use super::{Observed, state_of};
+use super::{Observed, state_by_name, state_of};
 
 /// 1件のregistry entryが指す成果物と、復旧待ちかどうかを観測する。
 ///
@@ -23,6 +23,21 @@ pub(super) fn observe(
 ) -> Result<(Observed, bool)> {
     if !paths.root().is_dir() {
         return Ok((Observed::Missing, false));
+    }
+    // 接続だけの登録はmetadataを持たない。記録が登録と一致していれば、壊れた登録では
+    // なく、Sandboxの状態まで観測できた登録として示す。
+    if matches!(ConnectionRecord::exists(paths), Ok(true)) {
+        return Ok(match ConnectionRecord::read(paths, entry.repository()) {
+            Ok(_) => (
+                Observed::Registered(state_by_name(
+                    sandboxes,
+                    &entry.sandbox_name(),
+                    workspace_root,
+                )?),
+                false,
+            ),
+            Err(_) => (Observed::Inconsistent, false),
+        });
     }
     let metadata = match metadata::load(paths) {
         Ok(Some(metadata)) => metadata,

@@ -15,6 +15,17 @@ When resuming initial provisioning, repair reads a sandbox only while it is runn
 
 A pending initial provisioning is resumed by `open` before it connects. `repair` remains an explicit connection-free entry to the same recorded recovery when you want to prepare first. A successful repair verifies the resulting sandbox and clears the initial-provisioning intent from project metadata only after that read-only verification passes.
 
+## Register a moved project directory
+
+If you moved a registered project directory, name its new location. The directory still holds the project metadata, so repair only switches the registered path after you confirm it. It does not read or change the sandbox, the metadata, or the host clone, and every command works as before.
+
+```shell
+mv ~/Projects/example-repo.project ~/Work/example-repo.project
+sbxm repair example-org/example-repo --relocate-to ~/Work/example-repo.project
+```
+
+Repair refuses a directory whose metadata names another project.
+
 ## Recover access after deleting a project directory
 
 If you deleted a registered project directory while its sandbox still exists, choose the destination project root. Its parent directory must exist. Use the full destination path, including the project directory name. A directory that already contains the matching host clone under the repository name can be reused. Repair checks the Git worktree root and origin before adding the connection record. It preserves local edits, the Dockerfile, and snapshots.

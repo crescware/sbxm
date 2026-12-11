@@ -27,6 +27,19 @@ struct Case {
 
 impl Case {
     fn new() -> Checked<Self> {
+        let case = Self::built()?;
+        std::fs::remove_dir_all(&case.old)?;
+        Ok(case)
+    }
+
+    /// 登録先を消さず、利用者が復旧先へ移動した状態。
+    fn moved() -> Checked<Self> {
+        let case = Self::built()?;
+        std::fs::rename(&case.old, &case.target)?;
+        Ok(case)
+    }
+
+    fn built() -> Checked<Self> {
         let bench = Bench::new()?;
         let world = World::new();
         let request = request("Example-Org/Example-Repo", None, None)?;
@@ -35,7 +48,6 @@ impl Case {
         let old = ProjectPaths::derive(&bench.parent, &project.canonical())
             .root()
             .to_path_buf();
-        std::fs::remove_dir_all(&old)?;
         let target = bench.parent.as_path().join("recovered.project");
         let case = Self {
             bench,
@@ -675,5 +687,83 @@ fn a_missing_registered_root_cannot_be_recreated_through_an_alias_of_its_parent(
     );
     assert!(!through_real_parent.exists());
     assert_eq!(case.registered()?.paths.root(), old);
+    Ok(())
+}
+
+#[test]
+fn a_moved_project_directory_is_registered_where_it_is_with_its_metadata() -> Checked {
+    let case = Case::moved()?;
+    let paths = ProjectPaths::at(&case.target, &case.project.canonical());
+    let metadata = std::fs::read(paths.metadata_file())?;
+    let mark = case.world.mark();
+
+    assert_eq!(case.attempt(&case.target, true, 0), Err(Error::Canceled));
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    assert!(case.attempt(&case.target, false, 1).is_err());
+    assert_eq!(case.registered()?.paths.root(), case.old);
+
+    case.attempt(&case.target, true, 1)?;
+
+    let registered = case.registered()?;
+    assert_eq!(registered.paths.root(), case.target.canonicalize()?);
+    assert!(!case.old.exists());
+    assert_eq!(std::fs::read(registered.paths.metadata_file())?, metadata);
+    assert!(!ConnectionRecord::exists(&registered.paths)?);
+    registered.reload()?;
+    // 登録先の切り替えだけであり、Sandboxにもhostのrepositoryにも触れない。
+    assert_eq!(case.world.since(mark), Vec::<String>::new());
+
+    let (code, error) = case.command(true)?;
+    assert_eq!(code, ExitCode::Success, "{error}");
+    Ok(())
+}
+
+#[test]
+fn a_moved_directory_of_another_project_is_not_a_destination() -> Checked {
+    let case = Case::moved()?;
+    let paths = ProjectPaths::at(&case.target, &case.project.canonical());
+    let other = request("Other-Org/Other-Repo", None, None)?;
+    let mut metadata = crate::metadata::load(&paths)?.required()?;
+    metadata.repository = other.repository;
+    std::fs::remove_file(paths.metadata_file())?;
+    crate::metadata::create(&paths, &metadata)?;
+
+    let error = case.attempt(&case.target, true, 1).refused()?;
+    assert!(error.contains_id(ErrorId::ProjectIncomplete));
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    Ok(())
+}
+
+#[test]
+fn a_recovered_connection_is_listed_by_the_state_of_its_sandbox() -> Checked {
+    use crate::support::inventory::{self, Observed, ProjectState};
+    use crate::support::{daemon, select::Candidate};
+
+    let case = Case::new()?;
+    case.attempt(&case.target, true, 1)?;
+    let observed = |case: &Case| -> Checked<Observed> {
+        let entries = daemon::list(&case.world)?;
+        let snapshot = inventory::take(
+            &case.bench.location,
+            &entries,
+            case.bench.workspace_root.path(),
+            &mut crate::design::SilentProgress,
+        )?;
+        Ok(snapshot.projects.first().required()?.observed.clone())
+    };
+    assert_eq!(
+        observed(&case)?,
+        Observed::Registered(ProjectState::Running)
+    );
+    case.runtime("original-id", "stopped")?;
+    assert_eq!(
+        observed(&case)?,
+        Observed::Registered(ProjectState::Stopped)
+    );
+
+    // 登録と一致しない記録は、接続できる登録として示さない。
+    let registered: Candidate = case.registered()?;
+    std::fs::write(registered.paths.connection_file(), b"runtime_id: other\n")?;
+    assert_eq!(observed(&case)?, Observed::Inconsistent);
     Ok(())
 }
