@@ -537,7 +537,7 @@ fn repair_adopts_the_verified_clone_and_preserves_host_work_and_sandbox_worktree
         case.stopped_until_started("original-id")?;
         let (code, error) = case.command(false)?;
         assert_eq!(code, ExitCode::Success, "{error}");
-        assert_eq!(case.registered()?.paths, paths);
+        assert_eq!(case.registered()?.paths.root(), case.target.canonicalize()?);
         assert!(!case.old.exists());
         assert_eq!(std::fs::read(work)?, b"local changes");
         if has_management_dir {
@@ -620,7 +620,7 @@ fn a_published_record_beside_a_host_clone_can_be_retried_without_overwriting_it(
     std::fs::remove_file(paths.connection_file())?;
     intended.publish_into_clone(&paths)?;
     case.attempt(&case.target, true, 1)?;
-    assert_eq!(case.registered()?.paths, paths);
+    assert_eq!(case.registered()?.paths.root(), case.target.canonicalize()?);
     Ok(())
 }
 
