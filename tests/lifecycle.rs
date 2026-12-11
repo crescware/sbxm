@@ -102,7 +102,7 @@ daemon)
 ls)
 	printf '['
 	awk -F'\t' '{
-		printf "%s{\"name\":\"%s\",\"status\":\"%s\",\"workspaces\":[\"%s\"]}", (NR > 1 ? "," : ""), $1, $2, $3
+		printf "%s{\"name\":\"%s\",\"status\":\"%s\",\"workspaces\":[\"%s\"],\"id\":\"ec55cefe-9919-4c0e-952c-db88e5466db2\"}", (NR > 1 ? "," : ""), $1, $2, $3
 	}' "$fake/sandboxes"
 	printf ']'
 	exit 0

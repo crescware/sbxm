@@ -201,12 +201,14 @@ fn single_refuses_two_entries_with_the_requested_name() -> Checked {
     let entries = vec![
         crate::boundary::host::protocol::SandboxEntry {
             name: "sbxm-example".to_string(),
+            runtime_id: None,
             state: crate::boundary::host::protocol::SandboxState::Running,
             raw_state: "running".to_string(),
             workspace: None,
         },
         crate::boundary::host::protocol::SandboxEntry {
             name: "sbxm-example".to_string(),
+            runtime_id: None,
             state: crate::boundary::host::protocol::SandboxState::Stopped,
             raw_state: "stopped".to_string(),
             workspace: None,

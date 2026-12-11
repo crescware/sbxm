@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::boundary::host::HostEnvironment;
-use crate::diagnostics::Result;
+use crate::diagnostics::{Result, unparseable};
 use crate::metadata::ProjectMetadata;
 use crate::msg;
 use crate::paths::ExclusiveLock;
@@ -64,8 +64,8 @@ pub fn prepare(
     );
     let name = SandboxName::derive(target.canonical_id());
     progress.step(msg!("progress-inspect-sandbox"));
-    let entries = daemon::list(host)?;
-    let observed = inventory::state_by_name(&entries, &name, workspace_root)?;
+    let (observed, recovery_runtime_id) =
+        observe(host, &name, workspace_root, force && locked.is_none())?;
 
     let (worktrees, confirmable_losses, snapshot, session_lease, started) = if force {
         // `--force`は保護ゲートとsession leaseを意図的に迂回する別操作であり、通常経路の観測は行わない。
@@ -138,12 +138,34 @@ pub fn prepare(
         unregistration: target,
         name,
         state,
+        recovery_runtime_id,
         workspace_root: workspace_root.to_path_buf(),
         missing_path,
         locked,
         snapshot,
         _session_lease: session_lease,
     })
+}
+
+fn observe(
+    host: &dyn HostEnvironment,
+    name: &SandboxName,
+    workspace_root: &Path,
+    require_runtime_id: bool,
+) -> Result<(ProjectState, Option<String>)> {
+    let entries = daemon::list(host)?;
+    let state = inventory::state_by_name(&entries, name, workspace_root)?;
+    let runtime_id = if require_runtime_id && state != ProjectState::NotCreated {
+        let entry = inventory::single(&entries, name.as_str())?;
+        Some(
+            entry
+                .and_then(|entry| entry.runtime_id.clone())
+                .ok_or_else(|| unparseable("sbx ls", "the sandbox has no runtime ID"))?,
+        )
+    } else {
+        None
+    };
+    Ok((state, runtime_id))
 }
 
 fn inspect(

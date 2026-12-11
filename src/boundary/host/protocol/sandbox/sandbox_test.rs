@@ -32,6 +32,7 @@ fn the_sandbox_list_parser_reads_the_fields_the_workflow_compares() -> Checked {
         entries,
         vec![SandboxEntry {
             name: "sbxm-a".to_string(),
+            runtime_id: None,
             state: SandboxState::Running,
             raw_state: "running".to_string(),
             workspace: Some("/tmp/docker-sandboxes/sbxm-a".to_string()),
@@ -116,6 +117,10 @@ fn the_listing_of_the_target_version_is_read_as_it_is() -> Checked {
     let entries = parse_sandbox_list(observed).required_because("the real listing parses")?;
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].name, "crescware-sbxm");
+    assert_eq!(
+        entries[0].runtime_id.as_deref(),
+        Some("ec55cefe-9919-4c0e-952c-db88e5466db2")
+    );
     assert_eq!(entries[0].state, SandboxState::Running);
     assert_eq!(
         entries[0].workspace.as_deref(),

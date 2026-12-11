@@ -1353,6 +1353,39 @@ fn a_project_root_that_is_gone_entirely_loses_its_entry() -> Checked {
 }
 
 #[test]
+fn forced_recovery_refuses_a_missing_or_replaced_runtime_id() -> Checked {
+    let fixture = Fixture::new()?;
+    let project = fixture.register("example-org/example-repo")?;
+    std::fs::remove_dir_all(project.paths.root()).required()?;
+    let without_id = listed(&fixture, &project, "running")?;
+    let original = without_id.replacen('{', r#"{"id":"a1","#, 1);
+    let replacement = without_id.replacen('{', r#"{"id":"b2","#, 1);
+
+    let host = FakeSbx::listing(&without_id);
+    let error = planned(&fixture, &host, true).refused()?;
+    assert_eq!(error.first_id(), Some(ErrorId::ExternalOutputUnparseable));
+    assert!(!host.removed_any());
+
+    for changed in ["[]", without_id.as_str(), replacement.as_str()] {
+        let host = FakeSbx::listings(&[&original, changed]);
+        let prepared = planned(&fixture, &host, true).required()?;
+        let error = execute(
+            &fixture.location,
+            &host,
+            prepared,
+            None,
+            poll(&ScriptedClock::default()),
+            &mut SilentProgress,
+        )
+        .refused_because("the original Sandbox is no longer present")?;
+        assert_eq!(error.first_id(), Some(ErrorId::ProtectionStateChanged));
+        assert!(!host.removed_any());
+        assert!(select::find(&fixture.location, &project_id("example-org/example-repo")?).is_ok());
+    }
+    Ok(())
+}
+
+#[test]
 fn recovery_stops_if_the_project_directory_returns_while_waiting_for_confirmation() -> Checked {
     let fixture = Fixture::new()?;
     let project = fixture.register("example-org/example-repo")?;

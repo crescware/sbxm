@@ -37,6 +37,7 @@ pub fn parse_sandbox_list(output: &str) -> Result<Vec<SandboxEntry>> {
 
         entries.push(SandboxEntry {
             name,
+            runtime_id: string_field(object, "id").filter(|id| !id.is_empty()),
             state,
             raw_state: observed,
             workspace,

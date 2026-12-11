@@ -1,10 +1,11 @@
 use crate::boundary::host::HostEnvironment;
-use crate::diagnostics::Result;
+use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
+use crate::msg;
 use crate::project::SandboxName;
 
 use crate::design::ProgressSink;
-use crate::support::daemon;
 use crate::support::inventory::{self, Poll, ProjectState};
+use crate::support::{daemon, sandbox};
 
 use super::{DestroyOutcome, Prepared, finish_removal};
 
@@ -21,15 +22,25 @@ pub fn execute_bypassed(
     if prepared.state == ProjectState::NotCreated {
         // 削除commandを実行しない場合だけ、一覧で不在を1回確かめる。
         require_absent(host, &prepared.name)?;
-    } else if prepared.locked.is_some()
-        || inventory::state_by_name(
-            &daemon::list(host)?,
-            &prepared.name,
-            &prepared.workspace_root,
-        )? != ProjectState::NotCreated
-    {
+    } else {
+        let expected_id = prepared.recovery_runtime_id.as_deref();
+        if let Some(expected_id) = expected_id {
+            let entries = daemon::list(host)?;
+            let entry = inventory::single(&entries, prepared.name.as_str())?
+                .filter(|entry| entry.runtime_id.as_deref() == Some(expected_id))
+                .ok_or_else(|| {
+                    Error::single(
+                        Diagnostic::new(
+                            ErrorId::ProtectionStateChanged,
+                            msg!("error-protection-state-changed", sandbox = prepared.name),
+                        )
+                        .remediation(msg!("remediation-protection-state-changed")),
+                    )
+                })?;
+            sandbox::verify_identity(entry, &prepared.name, &prepared.workspace_root)?;
+        }
         // データ保護検査と同じく、runtime自身のactive-session検査も意図的に迂回する。
-        inventory::remove_forced(host, &prepared.name, poll, progress)?;
+        inventory::remove_forced(host, &prepared.name, expected_id, poll, progress)?;
     }
     finish_removal(host, prepared)
 }

@@ -23,6 +23,8 @@ pub struct Prepared {
     pub(super) unregistration: Unregistration,
     pub(super) name: SandboxName,
     pub(super) state: ProjectState,
+    /// metadataの無い案件をforceで削除するとき、最初に照合したSandboxの個体。
+    pub(super) recovery_runtime_id: Option<String>,
     /// 中立workspace directoryを置くhost側のroot。
     ///
     /// 削除直前の観測は、`prepare`が最初に観測したときと同じrootを見る必要がある。
