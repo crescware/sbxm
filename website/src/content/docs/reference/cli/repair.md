@@ -17,7 +17,7 @@ A pending initial provisioning is resumed by `open` before it connects. `repair`
 
 ## Recover access after deleting a project directory
 
-If you deleted a registered project directory while its sandbox still exists, choose a new project root. Its parent directory must exist. Use the full destination path, including the project directory name.
+If you deleted a registered project directory while its sandbox still exists, choose the destination project root. Its parent directory must exist. Use the full destination path, including the project directory name. A directory that already contains the matching host clone under the repository name can be reused. Repair checks the Git worktree root and origin before adding the connection record. It preserves local edits, the Dockerfile, and snapshots.
 
 ```shell
 sbxm repair example-org/example-repo --relocate-to ~/Projects/example-repo.project

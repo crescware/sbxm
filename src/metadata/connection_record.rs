@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -73,6 +73,24 @@ impl ConnectionRecord {
             ));
         }
         Ok(record)
+    }
+
+    /// Add only the connection record to a verified host clone's project directory.
+    pub fn publish_into_clone(&self, paths: &ProjectPaths) -> Result<()> {
+        let scope = PathScope::ProjectPath;
+        paths::ensure_private_dir(&paths.sbxm_dir(), PRIVATE_DIR_MODE, scope)?;
+        paths::sync_parent_directory(&paths.sbxm_dir())?;
+        let path = paths.connection_file();
+        let failed = |cause: String| scope.unreadable_error(&path, &cause);
+        let mut file =
+            tempfile::NamedTempFile::new_in(paths.sbxm_dir()).map_err(|e| failed(e.to_string()))?;
+        let text = yaml_serde::to_string(self).map_err(|e| failed(e.to_string()))?;
+        file.write_all(text.as_bytes())
+            .and_then(|()| file.as_file().sync_all())
+            .map_err(|e| failed(e.to_string()))?;
+        file.persist_noclobber(&path)
+            .map_err(|e| failed(e.to_string()))?;
+        paths::sync_parent_directory(&path)
     }
 
     /// Publish the entire directory without replacing even an empty destination directory.

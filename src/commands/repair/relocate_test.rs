@@ -507,3 +507,139 @@ fn a_preview_that_cannot_be_confirmed_does_not_start_the_sandbox() -> Checked {
     assert!(!other.exists());
     Ok(())
 }
+
+#[test]
+fn repair_adopts_the_verified_clone_and_preserves_host_work_and_sandbox_worktree_zero() -> Checked {
+    use crate::paths::{self, PRIVATE_DIR_MODE, PathScope};
+    for has_management_dir in [false, true] {
+        let case = Case::new()?;
+        let paths = ProjectPaths::at(&case.target, &case.project.canonical());
+        std::fs::create_dir_all(paths.host_clone().join(".git"))?;
+        let work = paths.host_clone().join("unfinished.txt");
+        std::fs::write(&work, b"local changes")?;
+        if has_management_dir {
+            paths::ensure_private_dir(&paths.sbxm_dir(), PRIVATE_DIR_MODE, PathScope::ProjectPath)?;
+            std::fs::create_dir(paths.sbxm_dir().join(".snapshot"))?;
+            std::fs::write(
+                paths.sbxm_dir().join(".snapshot/input"),
+                b"snapshot contents",
+            )?;
+            std::fs::write(paths.dockerfile(), b"custom Dockerfile")?;
+            paths::atomic_create(
+                &paths.sbxm_dir().join("session.lock"),
+                "existing lock",
+                paths::PRIVATE_FILE_MODE,
+            )?;
+        }
+        assert_eq!(case.attempt(&case.target, true, 0), Err(Error::Canceled));
+        assert!(!paths.connection_file().exists());
+        assert_eq!(paths.sbxm_dir().exists(), has_management_dir);
+        case.stopped_until_started("original-id")?;
+        let (code, error) = case.command(false)?;
+        assert_eq!(code, ExitCode::Success, "{error}");
+        assert_eq!(case.registered()?.paths, paths);
+        assert!(!case.old.exists());
+        assert_eq!(std::fs::read(work)?, b"local changes");
+        if has_management_dir {
+            assert_eq!(
+                std::fs::read(paths.sbxm_dir().join(".snapshot/input"))?,
+                b"snapshot contents"
+            );
+            assert_eq!(std::fs::read(paths.dockerfile())?, b"custom Dockerfile");
+            assert_eq!(
+                std::fs::read(paths.sbxm_dir().join("session.lock"))?,
+                b"existing lock"
+            );
+        }
+        assert!(!paths.metadata_file().exists());
+        let mark = case.world.mark();
+        let (code, error) = case.command(true)?;
+        assert_eq!(code, ExitCode::Success, "{error}");
+        assert!(
+            case.world
+                .since(mark)
+                .iter()
+                .any(|s| s.starts_with("ssh -t ") && s.contains("example-repo.tree-0"))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_changed_host_clone_cannot_receive_the_connection_record() -> Checked {
+    let case = Case::new()?;
+    let target = ProjectPaths::at(&case.target, &case.project.canonical());
+    std::fs::create_dir_all(target.host_clone().join(".git"))?;
+    let git = target.host_clone().join(".git");
+    case.world.mutate_before("worktree list", move || {
+        assert!(std::fs::remove_dir(&git).is_ok());
+    });
+    assert!(
+        case.attempt(&case.target, true, 1)
+            .refused()?
+            .contains_id(ErrorId::HostCloneUnusable)
+    );
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    assert!(!target.sbxm_dir().exists());
+    Ok(())
+}
+
+#[test]
+fn a_clone_of_another_repository_is_refused_before_starting_the_sandbox() -> Checked {
+    let case = Case::new()?;
+    let target = ProjectPaths::at(&case.target, &case.project.canonical());
+    std::fs::create_dir_all(target.host_clone().join(".git"))?;
+    case.world.answering(
+        "git config --get-all remote.origin.url",
+        0,
+        "git@github.com:other/project.git",
+    );
+    assert!(
+        case.attempt(&case.target, true, 1)
+            .refused()?
+            .contains_id(ErrorId::HostCloneUnusable)
+    );
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    assert!(!target.sbxm_dir().exists());
+    Ok(())
+}
+
+#[test]
+fn a_published_record_beside_a_host_clone_can_be_retried_without_overwriting_it() -> Checked {
+    let case = Case::new()?;
+    let paths = ProjectPaths::at(&case.target, &case.project.canonical());
+    std::fs::create_dir_all(paths.host_clone().join(".git"))?;
+    let verified = case.registered()?;
+    let another = ConnectionRecord::new(&verified.repository, &case.target, "original-id".into());
+    another.publish_into_clone(&paths)?;
+    let bytes = std::fs::read(paths.connection_file())?;
+    assert!(case.attempt(&case.target, true, 1).is_err());
+    let intended = ConnectionRecord::new(&verified.repository, &case.old, "original-id".into());
+    assert!(intended.publish_into_clone(&paths).is_err());
+    assert_eq!(std::fs::read(paths.connection_file())?, bytes);
+    std::fs::remove_file(paths.connection_file())?;
+    intended.publish_into_clone(&paths)?;
+    case.attempt(&case.target, true, 1)?;
+    assert_eq!(case.registered()?.paths, paths);
+    Ok(())
+}
+
+#[test]
+fn publishing_a_fresh_root_preserves_any_directory_that_already_occupies_it() -> Checked {
+    let case = Case::new()?;
+    let paths = ProjectPaths::at(&case.target, &case.project.canonical());
+    let repository = case.registered()?.repository;
+    let record = ConnectionRecord::new(&repository, &case.old, "original-id".into());
+    std::fs::create_dir(paths.root())?;
+    let local_file = paths.root().join("keep.txt");
+    std::fs::write(&local_file, "user file")?;
+    assert!(
+        record
+            .publish(&paths, case.bench.parent.as_path(), &repository)
+            .refused()?
+            .contains_id(ErrorId::ProjectIncomplete)
+    );
+    assert_eq!(std::fs::read_to_string(local_file)?, "user file");
+    assert!(!paths.sbxm_dir().exists());
+    Ok(())
+}

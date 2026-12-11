@@ -12,6 +12,8 @@ use crate::registry::{self, Index, RegistryEntry, RegistryGuard};
 use crate::support::Connection;
 use crate::support::select::{self, ProjectPrompt};
 
+use super::relocation_target::RelocationTarget;
+
 /// Recover only the connection information that can be verified from the existing runtime.
 pub(super) fn relocate(
     project: Option<&ProjectId>,
@@ -39,13 +41,13 @@ pub(super) fn relocate(
             msg!("error-relocation-terminal"),
         ));
     }
-    let saved = saved_runtime(&target, &source)?;
+    let preview = RelocationTarget::inspect(&target, &source, host, ui)?;
     let poll = crate::support::inventory::Poll::standard(context.clock);
     let observed = Connection::inspect(
         host,
         context.workspace_root,
         identity,
-        saved.as_deref(),
+        preview.runtime_id(),
         poll,
         ui,
     )?;
@@ -70,8 +72,14 @@ pub(super) fn relocate(
 
     let parent = destination
         .parent()
-        .ok_or_else(|| invalid_target(&destination))?;
-    record.publish(&target, parent, identity)?;
+        .ok_or_else(|| RelocationTarget::invalid(&destination))?;
+    if RelocationTarget::inspect(&target, &source, host, ui)? != preview {
+        return Err(changed());
+    }
+    match &preview {
+        RelocationTarget::Clone { .. } => record.publish_into_clone(&target)?,
+        _ => record.publish(&target, parent, identity)?,
+    }
     validate(guard.registry(), &source, &destination, context)?;
     if ConnectionRecord::read(&target, identity)? != record {
         return Err(changed());
@@ -82,6 +90,14 @@ pub(super) fn relocate(
         context.workspace_root,
         Some(&record.runtime_id),
     )?;
+    if preview.clone_id().is_some() {
+        let published = RelocationTarget::inspect(&target, &source, host, ui)?;
+        if published.clone_id() != preview.clone_id()
+            || published.runtime_id() != Some(&record.runtime_id)
+        {
+            return Err(changed());
+        }
+    }
     guard.relocate(&source, &destination)?;
     let project = identity.display_id();
     let index = checked
@@ -140,26 +156,15 @@ fn confirm(
     Ok(())
 }
 
-/// 中断後の再試行では、復旧先に記録済みの個体だけを起動する。
-fn saved_runtime(target: &ProjectPaths, source: &RegistryEntry) -> Result<Option<String>> {
-    if !paths::directory_exists(target.root(), PathScope::ProjectPath)? {
-        return Ok(None);
-    }
-    if !ConnectionRecord::exists(target)? {
-        return Err(invalid_target(target.root()));
-    }
-    let record = ConnectionRecord::read(target, source.repository())?;
-    if record.previous_root != source.project_root() {
-        return Err(invalid_target(target.root()));
-    }
-    Ok(Some(record.runtime_id))
-}
-
 fn resolve(declared: &Path) -> Result<PathBuf> {
     let path = std::path::absolute(declared)
         .map_err(|e| PathScope::ProjectPath.unreadable_error(declared, &e.to_string()))?;
-    let name = path.file_name().ok_or_else(|| invalid_target(declared))?;
-    let parent = path.parent().ok_or_else(|| invalid_target(declared))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| RelocationTarget::invalid(declared))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| RelocationTarget::invalid(declared))?;
     let real = parent
         .canonicalize()
         .map_err(|e| PathScope::ProjectPath.unreadable_error(parent, &e.to_string()))?;
@@ -194,7 +199,7 @@ fn validate(
         || overlaps(&paths::real_path(context.workspace_root))
         || overlaps(&paths::real_path(&context.location.dir()))
     {
-        return Err(invalid_target(destination));
+        return Err(RelocationTarget::invalid(destination));
     }
     for parent in destination.ancestors().skip(1) {
         let ancestor = ProjectPaths::at(parent, source.canonical_id());
@@ -202,17 +207,10 @@ fn validate(
             && (paths::regular_file_exists(&ancestor.metadata_file(), scope)?
                 || ConnectionRecord::exists(&ancestor)?)
         {
-            return Err(invalid_target(destination));
+            return Err(RelocationTarget::invalid(destination));
         }
     }
     Ok(())
-}
-
-fn invalid_target(path: &Path) -> Error {
-    Error::new(
-        ErrorId::ProjectIncomplete,
-        msg!("error-relocation-destination", path = paths::display(path)),
-    )
 }
 
 fn changed() -> Error {

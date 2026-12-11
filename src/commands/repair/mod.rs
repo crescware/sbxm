@@ -3,6 +3,7 @@
 mod args;
 mod command_line;
 mod relocate;
+mod relocation_target;
 pub use args::Args;
 mod exec;
 pub mod print;

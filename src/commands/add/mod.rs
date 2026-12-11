@@ -35,6 +35,7 @@ pub(super) use choose_git_identity::choose_git_identity;
 pub(super) use choose_language::choose_language;
 pub(crate) use command_line::CommandLine as CommandLineParser;
 pub use exec::exec;
+pub(crate) use host_clone::HostClone;
 pub use identity_prompt::IdentityPrompt;
 pub use local_repository::LocalRepository;
 use observe::observe;
