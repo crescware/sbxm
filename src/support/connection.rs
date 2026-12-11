@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::boundary::host::HostEnvironment;
-use crate::boundary::host::protocol::SandboxState;
-use crate::design::{ProgressSink, Remediation};
-use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
+use crate::boundary::host::protocol::{SandboxEntry, SandboxState};
+use crate::design::{Fact, ProgressSink, Warning};
+use crate::diagnostics::{Error, ErrorId, Result};
 use crate::msg;
 use crate::project::{SandboxLayout, SandboxName};
 use crate::repository::RepositoryIdentity;
@@ -24,9 +24,17 @@ impl Connection {
         root: &Path,
         expected: Option<&str>,
     ) -> Result<(String, SandboxState)> {
-        let entries = daemon::list(host)?;
+        Self::verified_runtime(&daemon::list(host)?, name, root, expected)
+    }
+
+    fn verified_runtime(
+        entries: &[SandboxEntry],
+        name: &SandboxName,
+        root: &Path,
+        expected: Option<&str>,
+    ) -> Result<(String, SandboxState)> {
         let entry =
-            inventory::single(&entries, name.as_str())?.ok_or_else(|| Self::unverified(name))?;
+            inventory::single(entries, name.as_str())?.ok_or_else(|| Self::unverified(name))?;
         sandbox::verify_identity(entry, name, root)?;
         let id = entry
             .runtime_id
@@ -49,24 +57,32 @@ impl Connection {
         root: &Path,
         identity: &RepositoryIdentity,
         expected: Option<&str>,
-        start_stopped: bool,
+        poll: inventory::Poll,
         progress: &mut dyn ProgressSink,
     ) -> Result<Self> {
         let name = SandboxName::derive(identity.canonical_id());
-        let (runtime_id, state) = Self::runtime(host, &name, root, expected)?;
-        // repair must not implicitly start a sandbox for its preview. Opening an already
-        // registered connection can start that specific runtime through the first sbx exec.
-        if state == SandboxState::Stopped && !start_stopped {
-            return Err(Error::single(
-                Diagnostic::new(
-                    ErrorId::SandboxNotRunning,
-                    msg!("error-relocation-stopped", sandbox = name),
-                )
-                .remediation(
-                    Remediation::text(msg!("remediation-relocation-stopped"))
-                        .try_run(format!("sbx exec {name} -- /bin/true")),
-                ),
-            ));
+        let entries = daemon::list(host)?;
+        let (runtime_id, state) = Self::verified_runtime(&entries, &name, root, expected)?;
+        if state == SandboxState::Stopped {
+            let ready = sandbox::restore_workspace(&entries, &name, root)?;
+            if ready.workspace_restored {
+                progress.warn(
+                    Warning::text(msg!("warning-workspace-restored", sandbox = name))
+                        .fact(Fact::path(&crate::paths::display(&ready.workspace)))
+                        .explain(msg!("guidance-workspace-restored")),
+                );
+            }
+            sandbox::start(host, &name, progress)?;
+            let deadline = poll.deadline();
+            while Self::runtime(host, &name, root, Some(&runtime_id))?.1 != SandboxState::Running {
+                if poll.expired(deadline) {
+                    return Err(Error::new(
+                        ErrorId::SandboxNotRunning,
+                        msg!("error-connection-start-timeout", sandbox = name),
+                    ));
+                }
+                poll.pause();
+            }
         }
         let layout = SandboxLayout::new(identity.canonical_id());
         let inside = sandbox::Live::new(host, name.as_str());

@@ -60,6 +60,7 @@ pub fn prepare(
             index,
             host,
             workspace_root,
+            poll,
             progress,
         );
     }

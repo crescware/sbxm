@@ -6,7 +6,7 @@ use crate::diagnostics::Result;
 use crate::metadata::ConnectionRecord;
 use crate::msg;
 use crate::project::{SandboxLayout, SandboxName};
-use crate::support::inventory::ProjectState;
+use crate::support::inventory::{Poll, ProjectState};
 use crate::support::select::{Candidate, Locked};
 use crate::support::{Connection, disk, docker, sandbox};
 
@@ -18,6 +18,7 @@ pub(super) fn open_connection(
     index: Option<u32>,
     host: &dyn HostEnvironment,
     workspace_root: &Path,
+    poll: Poll,
     progress: &mut dyn ProgressSink,
 ) -> Result<Prepared> {
     let paths = &candidate.paths;
@@ -32,7 +33,7 @@ pub(super) fn open_connection(
         workspace_root,
         &candidate.repository,
         Some(&record.runtime_id),
-        true,
+        poll,
         progress,
     )?;
     let layout = SandboxLayout::new(candidate.repository.canonical_id());

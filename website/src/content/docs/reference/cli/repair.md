@@ -11,7 +11,7 @@ Repair is the explicit recovery workflow for a project whose initial provisionin
 
 Before changing anything, repair shows the observed project and sandbox, the target Dockerfile generation, and the steps it may perform. When no artifact exists for an interrupted image build, it can adopt a corrected Dockerfile; once an artifact exists, it keeps the recorded generation. It refuses to evict an active session, adopt an ambiguous image or template, overwrite an artifact it cannot verify, or use a changed declared configuration file as if it were the original input.
 
-Repair reads a sandbox only while it is running. Looking inside a stopped sandbox would start it, so a project whose sandbox is stopped is refused with what was observed instead of being repaired from steps that were never read. Open the project to start it, then run `repair` if a diagnostic still points to it.
+When resuming initial provisioning, repair reads a sandbox only while it is running. Looking inside a stopped sandbox would start it, so a project whose sandbox is stopped is refused with what was observed instead of being repaired from steps that were never read. Open the project to start it, then run `repair` if a diagnostic still points to it.
 
 A pending initial provisioning is resumed by `open` before it connects. `repair` remains an explicit connection-free entry to the same recorded recovery when you want to prepare first. A successful repair verifies the resulting sandbox and clears the initial-provisioning intent from project metadata only after that read-only verification passes.
 
@@ -24,6 +24,6 @@ sbxm repair example-org/example-repo --relocate-to ~/Projects/example-repo.proje
 sbxm open example-org/example-repo -i 0
 ```
 
-Repair displays the destination, sandbox ID, and existing worktrees. Confirm in the terminal to switch the registration. If the sandbox is stopped, the diagnostic gives the command to start it before retrying. The old path stays absent.
+If the sandbox is stopped, repair starts it and verifies its runtime ID before inspecting Git. Repair displays the destination, sandbox ID, and existing worktrees for confirmation. Canceling at this point leaves the sandbox running and keeps the original registration. Confirming switches the registration to the new directory.
 
 The new directory holds a connection record for this specific sandbox. Open checks the runtime ID and reads the live Git worktrees on each connection. The original Dockerfile, configuration files, and provisioning metadata cannot be recovered this way. Operations that require those files, including automatic saves to a host repository, require the original project metadata.

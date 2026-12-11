@@ -33,53 +33,26 @@ pub(super) fn relocate(
     validate(&registry, &source, &destination, context)?;
     let identity = source.repository();
     let target = ProjectPaths::at(&destination, source.canonical_id());
-    let observed = Connection::inspect(host, context.workspace_root, identity, None, false, ui)?;
-    let record =
-        ConnectionRecord::new(identity, source.project_root(), observed.runtime_id.clone());
-    if paths::directory_exists(&destination, PathScope::ProjectPath)?
-        && !(ConnectionRecord::exists(&target)?
-            && ConnectionRecord::read(&target, identity)? == record)
-    {
-        return Err(invalid_target(&destination));
-    }
-
-    let project = identity.display_id();
-    ui.stderr(
-        &Document::new()
-            .note(msg!(
-                "repair-relocate-plan",
-                project = project,
-                sandbox = source.sandbox_name(),
-                runtime = record.runtime_id,
-                path = paths::display(&destination)
-            ))
-            .lines(
-                Some(msg!("open-worktrees-heading")),
-                observed
-                    .worktrees
-                    .values()
-                    .map(Inline::path)
-                    .map(Into::into)
-                    .collect(),
-            ),
-    );
     if !context.can_prompt {
         return Err(Error::new(
             ErrorId::ProjectIncomplete,
             msg!("error-relocation-terminal"),
         ));
     }
-    let canceled = select::chooses_first(
-        prompt,
-        &msg!("prompt-relocate-heading"),
-        "prompt-relocate-cancel",
-        "prompt-relocate-accept",
-        ui.locale(),
-    );
-    ui.note_prompt_output();
-    if canceled? {
-        return Err(Error::Canceled);
-    }
+    let saved = saved_runtime(&target, &source)?;
+    let poll = crate::support::inventory::Poll::standard(context.clock);
+    let observed = Connection::inspect(
+        host,
+        context.workspace_root,
+        identity,
+        saved.as_deref(),
+        poll,
+        ui,
+    )?;
+    let record =
+        ConnectionRecord::new(identity, source.project_root(), observed.runtime_id.clone());
+
+    confirm(&source, &destination, &observed, ui, prompt)?;
 
     let mut guard = RegistryGuard::acquire(context.location)?;
     validate(guard.registry(), &source, &destination, context)?;
@@ -88,7 +61,7 @@ pub(super) fn relocate(
         context.workspace_root,
         identity,
         Some(&record.runtime_id),
-        false,
+        poll,
         ui,
     )?;
     if checked != observed {
@@ -110,6 +83,7 @@ pub(super) fn relocate(
         Some(&record.runtime_id),
     )?;
     guard.relocate(&source, &destination)?;
+    let project = identity.display_id();
     let index = checked
         .worktrees
         .first_key_value()
@@ -124,6 +98,61 @@ pub(super) fn relocate(
             .try_command(format!("sbxm open {project}{index}")),
     );
     Ok(())
+}
+
+fn confirm(
+    source: &RegistryEntry,
+    destination: &Path,
+    observed: &Connection,
+    ui: &mut Ui,
+    prompt: &mut dyn ProjectPrompt,
+) -> Result<()> {
+    ui.stderr(
+        &Document::new()
+            .note(msg!(
+                "repair-relocate-plan",
+                project = source.repository().display_id(),
+                sandbox = source.sandbox_name(),
+                runtime = observed.runtime_id,
+                path = paths::display(destination)
+            ))
+            .lines(
+                Some(msg!("open-worktrees-heading")),
+                observed
+                    .worktrees
+                    .values()
+                    .map(Inline::path)
+                    .map(Into::into)
+                    .collect(),
+            ),
+    );
+    let canceled = select::chooses_first(
+        prompt,
+        &msg!("prompt-relocate-heading"),
+        "prompt-relocate-cancel",
+        "prompt-relocate-accept",
+        ui.locale(),
+    );
+    ui.note_prompt_output();
+    if canceled? {
+        return Err(Error::Canceled);
+    }
+    Ok(())
+}
+
+/// 中断後の再試行では、復旧先に記録済みの個体だけを起動する。
+fn saved_runtime(target: &ProjectPaths, source: &RegistryEntry) -> Result<Option<String>> {
+    if !paths::directory_exists(target.root(), PathScope::ProjectPath)? {
+        return Ok(None);
+    }
+    if !ConnectionRecord::exists(target)? {
+        return Err(invalid_target(target.root()));
+    }
+    let record = ConnectionRecord::read(target, source.repository())?;
+    if record.previous_root != source.project_root() {
+        return Err(invalid_target(target.root()));
+    }
+    Ok(Some(record.runtime_id))
 }
 
 fn resolve(declared: &Path) -> Result<PathBuf> {

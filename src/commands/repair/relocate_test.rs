@@ -49,11 +49,26 @@ impl Case {
         Ok(case)
     }
 
-    fn runtime(&self, id: &str, state: &str) -> Checked {
+    fn listing(&self, id: &str, state: &str) -> Checked<String> {
         let rows = self.world.sandboxes.borrow();
         let row = rows.first().required()?;
         let reply = serde_json::json!([{ "name": row.name, "id": id, "status": state, "workspaces": [row.workspace] }]);
-        self.world.answering("sbx ls --json", 0, &reply.to_string());
+        Ok(reply.to_string())
+    }
+
+    fn runtime(&self, id: &str, state: &str) -> Checked {
+        self.world
+            .answering("sbx ls --json", 0, &self.listing(id, state)?);
+        Ok(())
+    }
+
+    fn stopped_until_started(&self, resulting_id: &str) -> Checked {
+        self.world.stopped();
+        self.runtime("original-id", "stopped")?;
+        let running = self.listing(resulting_id, "running")?;
+        self.world.change_after("-- /bin/true", move |world| {
+            world.answering("sbx ls --json", 0, &running);
+        });
         Ok(())
     }
 
@@ -197,12 +212,6 @@ fn relocation_refuses_collisions_and_unconfirmed_or_unverifiable_changes() -> Ch
     let fresh = case.bench.parent.as_path().join("another.project");
     case.runtime("", "running")?;
     assert!(case.attempt(&fresh, true, 1).is_err());
-    case.runtime("original-id", "stopped")?;
-    assert!(
-        case.attempt(&fresh, true, 1)
-            .refused()?
-            .contains_id(ErrorId::SandboxNotRunning)
-    );
     std::fs::create_dir(&case.old)?;
     assert!(case.attempt(&fresh, true, 1).is_err());
     assert_eq!(case.registered()?.paths.root(), case.old);
@@ -397,5 +406,104 @@ fn unregister_keeps_a_connection_record_changed_after_the_absence_check() -> Che
     .refused()?;
     assert!(failure.contains_id(ErrorId::ProtectionStateChanged));
     assert!(case.registered()?.paths.connection_file().is_file());
+    Ok(())
+}
+
+#[test]
+fn repair_starts_the_stopped_sandbox_and_open_enters_the_original_worktree() -> Checked {
+    let case = Case::new()?;
+    case.stopped_until_started("original-id")?;
+    // The neutral mount may have been cleaned up while the sandbox was stopped.
+    let workspace = PathBuf::from(&case.world.sandboxes.borrow().first().required()?.workspace);
+    std::fs::remove_dir(&workspace)?;
+    let mark = case.world.mark();
+    let (code, stderr) = case.command(false)?;
+    assert_eq!(code, ExitCode::Success, "{stderr}");
+    assert!(workspace.is_dir());
+    assert!(!case.old.exists());
+    let calls = case.world.since(mark);
+    let starts: Vec<_> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, call)| call.ends_with(" -- /bin/true"))
+        .collect();
+    assert_eq!(starts.len(), 1, "{calls:?}");
+    let probe = calls
+        .iter()
+        .position(|call| call.ends_with(" -- printenv SSH_AUTH_SOCK"))
+        .required()?;
+    assert!(
+        calls[starts[0].0 + 1..probe]
+            .iter()
+            .any(|call| call == "sbx ls --json")
+    );
+    assert_eq!(case.command(true)?.0, ExitCode::Success);
+    assert!(
+        case.world
+            .since(mark)
+            .iter()
+            .any(|call| call.starts_with("ssh -t ") && call.contains("example-repo.tree-0"))
+    );
+    Ok(())
+}
+
+#[test]
+fn repair_preserves_registration_when_starting_fails_or_the_instance_changes() -> Checked {
+    let case = Case::new()?;
+    case.stopped_until_started("replacement-id")?;
+    let mark = case.world.mark();
+    assert!(
+        case.attempt(&case.target, true, 1)
+            .refused()?
+            .contains_id(ErrorId::SandboxUnusable)
+    );
+    assert!(
+        case.world
+            .since(mark)
+            .iter()
+            .any(|s| s.ends_with(" -- /bin/true"))
+    );
+    case.runtime("original-id", "stopped")?;
+    assert!(
+        case.attempt(&case.target, true, 1)
+            .refused()?
+            .contains_id(ErrorId::SandboxNotRunning)
+    );
+    case.world.change_before("-- /bin/true", |world| {
+        world.failing("-- /bin/true");
+    });
+    assert!(case.attempt(&case.target, true, 1).is_err());
+    assert!(
+        !case
+            .world
+            .since(mark)
+            .iter()
+            .any(|s| s.contains("worktree list") || s.contains("printenv SSH_AUTH_SOCK"))
+    );
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    assert!(!case.target.exists());
+    Ok(())
+}
+
+#[test]
+fn a_preview_that_cannot_be_confirmed_does_not_start_the_sandbox() -> Checked {
+    let case = Case::new()?;
+    case.stopped_until_started("original-id")?;
+    let mark = case.world.mark();
+    assert!(case.attempt(&case.target, false, 1).is_err());
+    std::fs::create_dir(&case.target)?;
+    assert!(case.attempt(&case.target, true, 1).is_err());
+    assert!(
+        !case
+            .world
+            .since(mark)
+            .iter()
+            .any(|s| s.contains("sbx exec"))
+    );
+    assert_eq!(case.registered()?.paths.root(), case.old);
+    let other = case.bench.parent.as_path().join("other.project");
+    assert_eq!(case.attempt(&other, true, 0), Err(Error::Canceled));
+    assert!(case.world.sandboxes.borrow().first().required()?.running);
+    assert!(!other.exists());
     Ok(())
 }
