@@ -989,5 +989,6 @@ warning-connection-host-save = 復旧した接続には自動保存に必要な�
 error-add-registered-elsewhere = { $project } を { $requested } に追加できません。この案件は { $registered } に登録されています。
 remediation-add-location-existing = 登録済みの案件の状態を確認してください。そこで追加を再開する場合は、登録先の親ディレクトリで add を実行してください。
 remediation-add-location-repair = 登録先のディレクトリは消えていますが、Sandbox は残っています。今回の追加先で Sandbox への接続を復旧できます。
+remediation-add-location-moved = 登録先のディレクトリは消えていますが、今回の追加先にこの案件のメタデータがあります。ディレクトリを移動した場合は、登録先をそこへ切り替えてください。
 remediation-add-location-absent = 登録先のディレクトリと Sandbox はどちらもありません。古い登録の解除を確認してから、このディレクトリで add を再実行してください。追加先に既存ファイルがあれば、先にそのディレクトリを別名で保管してください。
 remediation-add-location-recheck = このディレクトリで add を再実行すると、現在の登録と復旧方法を確認できます。

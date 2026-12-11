@@ -31,6 +31,6 @@ Without `--detach`, the first worktree follows the repository default branch; a 
 
 It creates `<repository>.project/` in the current directory, a host clone, project metadata, and a Dockerfile. It prints the project ID, sandbox name, and credential command. It does not build the sandbox. A repository added with `--local` gets no host clone and needs no credential.
 
-Run `add` again from the same parent directory to resume a registration. A different parent produces an error showing both paths. If the registered directory was deleted, the error checks for the sandbox and gives the recovery command for the requested location, or the command to clear a stale registration when the sandbox is gone.
+Run `add` again from the same parent directory to resume a registration. A different parent produces an error showing both paths. If the registered directory is gone and the requested location already holds the project metadata, the error gives the `repair --relocate-to` command that registers the moved directory. If the registered directory was deleted, the error checks for the sandbox and gives the recovery command for the requested location, or the command to clear a stale registration when the sandbox is gone.
 
 The first interactive registration asks for display language and Git identity. Non-interactive use must provide both identity options or an already saved default.
