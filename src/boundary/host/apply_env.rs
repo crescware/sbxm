@@ -2,7 +2,6 @@ use std::path::Path;
 use std::process::Command;
 
 use super::EnvPolicy;
-use super::protocol::CliVersion;
 
 /// gitが別のrepositoryへ移るときに消す変数（`git rev-parse --local-env-vars`）と、refの
 /// 名前空間を変える`GIT_NAMESPACE`。どれも、呼び出し元が扱うrepositoryの場所や見え方を表す。
@@ -39,24 +38,9 @@ pub(super) fn apply_env(
     program: &str,
     policy: EnvPolicy,
     working_dir: Option<&Path>,
-    sbx_version: Option<CliVersion>,
 ) {
-    if program == "sbx" {
-        // v0.57からはこの変数を付けるだけで起動に失敗し得る。対応を確認した旧版に
-        // だけ付け、version確認自体と新版では利用者の設定をそのまま使う。
-        if matches!(
-            sbx_version,
-            Some(CliVersion {
-                major: 0,
-                minor: 55 | 56,
-                ..
-            })
-        ) {
-            command.env("SBX_NO_TELEMETRY", "1");
-        }
-        if policy != EnvPolicy::SbxSsh {
-            command.env("DOCKER_SANDBOXES_DISABLE_UNLEASH", "1");
-        }
+    if program == "sbx" && policy != EnvPolicy::SbxSsh {
+        command.env("DOCKER_SANDBOXES_DISABLE_UNLEASH", "1");
     }
     match policy {
         EnvPolicy::Inherit => {}

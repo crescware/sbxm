@@ -16,11 +16,6 @@ pub(crate) trait Processes {
     /// 子のstderrの読み取り端。
     type Stderr: Read;
 
-    /// 同じ実行で確認したsbxのversion。確認前の起動では未設定。
-    fn sbx_version(&self) -> Option<super::protocol::CliVersion> {
-        None
-    }
-
     /// 次に起動する子を専用のprocess groupへ置く。端末からforeground groupへ届くCtrl-Cは、
     /// その子にも子孫にも届かない（契約test C12）。
     fn own_group(&self, command: &mut Command);

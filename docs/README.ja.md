@@ -10,7 +10,7 @@ English: [README.md](../README.md)
 
 - macOS 14以降を搭載したApple silicon Mac
 - Docker Engineが起動しているDocker Desktop
-- **[Docker Sandboxes CLI 0.55.0以降](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.57.0以降](https://docs.docker.com/ai/sandboxes/get-started/)**
 - Git 2.36以降と、SSH
 - 管理対象のrepositoryごとに発行したGitHub personal access token
 
@@ -398,9 +398,7 @@ Sandbox内に残すべきものがないと別途確認できた場合に限っ�
 
 通常の操作では、起動時のfeature flagの取得を省くため、sbxmは`sbx`に`DOCKER_SANDBOXES_DISABLE_UNLEASH=1`を付けます。SSH設定の確認と修復では、SSH endpointの既定値が変わらないように、呼び出し元のfeature flagの設定を引き継ぎます。
 
-CLIがv0.55.xまたはv0.56.xだと確認できた場合は、利用状況の送信を止めるため、以後の起動に`SBX_NO_TELEMETRY=1`も付けます。[Docker Sandboxes v0.57.0](https://github.com/docker/sbx-releases/releases/tag/v0.57.0)でこの変数は廃止されました。v0.57.0以降はDocker Sandboxesの設定に従います。ご自身でこの変数を設定している場合は、Dockerの移行手順に従って利用状況を送信しない設定を保存してください。
-
-これらの変数はsbxmが起動した`sbx`に付きます。その`sbx`がdaemonを起動した場合は、再起動までdaemonが変数を持ち続けることがあります。sbxmが利用状況の送信設定を保存したり、そのためにdaemonを再起動したりすることはありません。
+その`sbx`がdaemonを起動した場合は、再起動までdaemonがこの変数を持ち続けることがあります。利用状況の送信はDocker Sandboxesの設定に従います。ご自身で`SBX_NO_TELEMETRY`を設定していた場合は、[Dockerの移行手順](https://github.com/docker/sbx-releases/releases/tag/v0.57.0)に従って送信を無効にする設定を保存してください。
 
 ## コマンド一覧
 

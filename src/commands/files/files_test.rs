@@ -282,7 +282,7 @@ fn the_host_git_shows_how_two_files_differ() -> Checked {
     let after = dir.path().join("after.md");
     fs::write(&before, b"line\nold\n").required()?;
     fs::write(&after, b"line\nnew\n").required()?;
-    let host = crate::boundary::host::RealHost::default();
+    let host = crate::boundary::host::RealHost;
 
     let diff = host_diff(&host, &before, &after).required()?;
     assert!(diff.contains("-old") && diff.contains("+new"), "{diff}");

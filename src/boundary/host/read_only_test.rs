@@ -11,7 +11,7 @@ use crate::boundary::host::{CommandSpec, HostEnvironment, TerminalCommand};
 #[test]
 fn status_queries_disable_optional_git_writes_locally_and_inside_the_sandbox() {
     let spec = CommandSpec::probe("git", &["status", "--porcelain"]).read_only();
-    let process = super::super::configure(&spec, None);
+    let process = super::super::configure(&spec);
     let vars: Vec<_> = process.get_envs().collect();
     for (key, value) in [("GIT_OPTIONAL_LOCKS", "0"), ("GIT_NO_LAZY_FETCH", "1")] {
         assert!(vars.contains(&(OsStr::new(key), Some(OsStr::new(value)))));
@@ -22,7 +22,7 @@ fn status_queries_disable_optional_git_writes_locally_and_inside_the_sandbox() {
         (vec!["ls", "--json"], false),
     ] {
         let spec = CommandSpec::probe("sbx", &args).read_only();
-        let process = super::super::configure(&spec, None);
+        let process = super::super::configure(&spec);
         let actual: Vec<_> = process
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -45,7 +45,7 @@ fn status_queries_disable_optional_git_writes_locally_and_inside_the_sandbox() {
             assert_eq!(actual, args);
         }
     }
-    let ordinary = super::super::configure(&CommandSpec::probe("git", &["status"]), None);
+    let ordinary = super::super::configure(&CommandSpec::probe("git", &["status"]));
     assert!(
         !ordinary
             .get_envs()

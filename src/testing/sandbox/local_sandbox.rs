@@ -59,6 +59,6 @@ impl AnsweredHost for LocalSandbox {
     }
 
     fn answer(&self, spec: &CommandSpec) -> Result<CommandOutcome> {
-        RealHost::default().run(&Self::unwrap(spec))
+        RealHost.run(&Self::unwrap(spec))
     }
 }

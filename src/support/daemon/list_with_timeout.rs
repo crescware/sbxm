@@ -15,7 +15,7 @@ pub fn list_with_timeout(
     progress: &mut dyn ProgressSink,
 ) -> Result<Vec<SandboxEntry>> {
     let spec = CommandSpec::probe("sbx", &["ls", "--json"]);
-    SignalGuard::watching(&RealHost::default(), &spec, |interrupted| {
+    SignalGuard::watching(&RealHost, &spec, |interrupted| {
         super::list_retrying(host, timeout, &SystemClock, progress, interrupted)
     })
 }

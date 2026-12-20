@@ -12,10 +12,6 @@ impl Processes for RealHost {
     type Stdout = ChildStdout;
     type Stderr = ChildStderr;
 
-    fn sbx_version(&self) -> Option<crate::boundary::host::protocol::CliVersion> {
-        self.sbx_version.get()
-    }
-
     fn own_group(&self, command: &mut Command) {
         command.process_group(0);
     }

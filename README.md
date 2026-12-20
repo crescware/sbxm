@@ -20,7 +20,7 @@ The sandbox receives the Git identity and configuration files you choose, but no
 
 - macOS 14 or later on Apple silicon
 - Docker Desktop with a running Docker Engine
-- **[Docker Sandboxes CLI 0.55.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.57.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
 - Git 2.36 or later, and SSH
 - A GitHub personal access token for each repository you want to manage
 
@@ -404,9 +404,7 @@ Under `~/.sbxm`, sbxm keeps `registry.yaml` — the index of registered projects
 
 For ordinary operations, sbxm sets `DOCKER_SANDBOXES_DISABLE_UNLEASH=1` to skip fetching feature flags at startup. When checking or repairing SSH settings, sbxm keeps the caller's feature flags so the SSH endpoint uses its usual defaults.
 
-After confirming that the CLI is v0.55.x or v0.56.x, sbxm also sets `SBX_NO_TELEMETRY=1` to skip usage reporting. [Docker Sandboxes v0.57.0](https://github.com/docker/sbx-releases/releases/tag/v0.57.0) retired this variable. On newer versions, your Docker Sandboxes settings control usage reporting. If you export the old variable yourself, follow Docker's migration instructions to save your opt-out.
-
-These overrides apply to the `sbx` processes that sbxm starts. A daemon started by one of those processes may retain them until it restarts. sbxm does not change your saved telemetry settings or restart the daemon to apply them.
+A daemon started by `sbx` may keep this variable until it restarts. Docker Sandboxes controls usage reporting. If you previously set `SBX_NO_TELEMETRY`, follow [Docker’s migration instructions](https://github.com/docker/sbx-releases/releases/tag/v0.57.0) to save your opt-out.
 
 ## Command overview
 

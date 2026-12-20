@@ -78,14 +78,15 @@ fn cli_version_is_supported(
     progress: &mut dyn ProgressSink,
 ) -> bool {
     let executable = host.inspect_executable("sbx");
-    if let Some(version) = host_tools::recorded_version(
+    if host_tools::recorded_version(
         location,
         "sbx",
         executable.as_ref(),
         MINIMUM_CLI_VERSION,
         progress,
-    ) {
-        host.set_sbx_version(version);
+    )
+    .is_some()
+    {
         return true;
     }
 
@@ -123,7 +124,6 @@ fn cli_version_is_supported(
         return false;
     }
 
-    host.set_sbx_version(observed);
     host_tools::record(location, "sbx", executable.as_ref(), observed, progress);
     true
 }

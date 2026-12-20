@@ -31,7 +31,7 @@ const SHORT_WAIT: Duration = Duration::from_millis(1);
 fn output_pipe() -> Checked<(ChildStdout, PipeWriter)> {
     let (reader, writer) = io::pipe()?;
     let stdout = ChildStdout::from(OwnedFd::from(reader));
-    RealHost::default()
+    RealHost
         .stdout_nonblocking(&stdout)
         .required_because("read without waiting")?;
     Ok((stdout, writer))
@@ -41,7 +41,7 @@ fn output_pipe() -> Checked<(ChildStdout, PipeWriter)> {
 fn input_pipe() -> Checked<(ChildStdin, PipeReader)> {
     let (reader, writer) = io::pipe()?;
     let stdin = ChildStdin::from(OwnedFd::from(writer));
-    RealHost::default()
+    RealHost
         .stdin_nonblocking(&stdin)
         .required_because("write without waiting")?;
     Ok((stdin, reader))
@@ -128,13 +128,12 @@ fn a_full_pipe_takes_part_of_a_write_and_then_would_block() -> Checked {
 /// EOFを知る。どの端が起こしたかは見ない。
 #[test]
 fn a_pipe_whose_writers_all_closed_shows_up_in_the_wait() -> Checked {
-    let host = RealHost::default();
     let (stdout, writer) = output_pipe()?;
     drop(writer);
 
     wait_until(&SystemClock, "the closed pipe to show up", || {
-        let mut watched = [host.watch_stdout(&stdout)];
-        let ready = host
+        let mut watched = [RealHost.watch_stdout(&stdout)];
+        let ready = RealHost
             .wait_for_io(&mut watched, Duration::ZERO)
             .required_because("look at the pipe")?;
         Ok((ready == 1).then_some(()))
@@ -148,16 +147,15 @@ fn a_pipe_whose_writers_all_closed_shows_up_in_the_wait() -> Checked {
 /// 同じ待ちを置く。失敗すれば、黙っている子の実行を読み取りの失敗として終わらせる。
 #[test]
 fn a_wait_in_which_nothing_happens_ends_with_nothing_at_its_limit() -> Checked {
-    let host = RealHost::default();
     let (stdout, _silent) = output_pipe()?;
 
-    let mut idle = [host.watch_stdout(&stdout)];
-    let ready = host
+    let mut idle = [RealHost.watch_stdout(&stdout)];
+    let ready = RealHost
         .wait_for_io(&mut idle, SHORT_WAIT)
         .required_because("wait on a pipe nobody writes")?;
     assert_eq!(ready, 0);
 
-    let ready = host
+    let ready = RealHost
         .wait_for_io(&mut [], SHORT_WAIT)
         .required_because("wait on nothing")?;
     assert_eq!(ready, 0);
@@ -171,7 +169,6 @@ fn a_wait_in_which_nothing_happens_ends_with_nothing_at_its_limit() -> Checked {
 /// 待てば、daemonのように残る子孫が実行を終わらせない。
 #[test]
 fn a_descendant_keeps_a_pipe_open_after_the_direct_child_exits() -> Checked {
-    let host = RealHost::default();
     // 子孫の`cat`は、このtestが持つ入力pipeを読み続け、出力pipeを引き継いだまま残る。入力
     // pipeを閉じるまで終わらないため、時間に頼らずに生かしておける。
     let mut command = Command::new("sh");
@@ -180,17 +177,18 @@ fn a_descendant_keeps_a_pipe_open_after_the_direct_child_exits() -> Checked {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = host.start(&mut command)?;
+    let mut child = RealHost.start(&mut command)?;
     // 子孫が先に終わらないよう、入力pipeは子を待つ前に引き取る。
-    let holding = host
+    let holding = RealHost
         .take_stdin(&mut child)
         .required_because("the input pipe was created")?;
-    let mut stdout = host
+    let mut stdout = RealHost
         .take_stdout(&mut child)
         .required_because("the output pipe was created")?;
-    host.stdout_nonblocking(&stdout)
+    RealHost
+        .stdout_nonblocking(&stdout)
         .required_because("read without waiting")?;
-    let status = host.wait_exit(&mut child)?;
+    let status = RealHost.wait_exit(&mut child)?;
     assert!(status.success(), "{status:?}");
 
     let mut buffer = [0_u8; 16];

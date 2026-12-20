@@ -63,7 +63,7 @@ fn a_commit_on_a_host_branch_is_pushed_to_that_branch() -> Checked {
     let pushed = candidate(&head, Some("refs/remotes/origin/main"));
 
     let observation = observe_host_origin(
-        &RealHost::default(),
+        &RealHost,
         &repository,
         &sandbox()?,
         std::slice::from_ref(&pushed),
@@ -116,7 +116,7 @@ fn tags_and_commits_saved_for_this_sandbox_keep_a_commit() -> Checked {
     git_in(&repository, &["tag", "v1", &tagged])?;
 
     let observation = observe_host_origin(
-        &RealHost::default(),
+        &RealHost,
         &repository,
         &sandbox()?,
         &[candidate(&tagged, None), candidate(&saved, None)],
@@ -154,7 +154,7 @@ fn a_commit_the_host_does_not_have_is_reached_from_nowhere() -> Checked {
     let only_in_sandbox = candidate(missing, Some("refs/remotes/origin/main"));
 
     let observation = observe_host_origin(
-        &RealHost::default(),
+        &RealHost,
         &repository,
         &sandbox()?,
         std::slice::from_ref(&only_in_sandbox),
@@ -176,7 +176,7 @@ fn a_host_repository_that_cannot_be_read_is_not_taken_as_empty() -> Checked {
     std::fs::create_dir_all(&missing).required()?;
 
     let observation = observe_host_origin(
-        &RealHost::default(),
+        &RealHost,
         &missing,
         &sandbox()?,
         &[candidate("0123456789abcdef0123456789abcdef01234567", None)],

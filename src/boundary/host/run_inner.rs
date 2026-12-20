@@ -18,7 +18,7 @@ pub(crate) fn run_inner<O: Pipes + Signals>(
     spec: &CommandSpec,
     limit: Option<Duration>,
 ) -> Result<CommandOutcome> {
-    let mut command = configure(spec, os.sbx_version());
+    let mut command = configure(spec);
 
     // Capture commandを専用のprocess groupへ置く。ただし打ち切りでgroupへsignalは送らず、
     // `terminate_child`は直接の子だけを終わらせる。専用groupの目的は、端末からforeground

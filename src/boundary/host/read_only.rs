@@ -10,10 +10,6 @@ use super::{CommandOutcome, CommandSpec, Executable, HostEnvironment, TerminalCo
 pub(crate) struct ReadOnly<'a>(pub &'a dyn HostEnvironment);
 
 impl HostEnvironment for ReadOnly<'_> {
-    fn set_sbx_version(&self, version: super::protocol::CliVersion) {
-        self.0.set_sbx_version(version);
-    }
-
     fn command_exists(&self, program: &str) -> bool {
         self.0.command_exists(program)
     }

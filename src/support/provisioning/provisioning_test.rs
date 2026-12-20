@@ -180,10 +180,9 @@ fn a_host_repository_that_is_gone_or_empty_is_refused_before_anything_is_built()
             .required()?,
             ..crate::testing::metadata::attached("example-org", "example-repo")?
         };
-        let error =
-            verify_external_preconditions(&crate::boundary::host::RealHost::default(), &metadata)
-                .err()
-                .required_because("the host repository has nothing to send")?;
+        let error = verify_external_preconditions(&crate::boundary::host::RealHost, &metadata)
+            .err()
+            .required_because("the host repository has nothing to send")?;
         assert_eq!(error.first_id(), Some(id), "{}", path.display());
     }
     Ok(())

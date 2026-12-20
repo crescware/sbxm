@@ -735,7 +735,7 @@ fn a_host_repository_that_is_gone_does_not_lead_git_to_the_one_around_it() -> Ch
     std::fs::create_dir(&gone).required()?;
 
     let outcome = host_git(
-        &crate::boundary::host::RealHost::default(),
+        &crate::boundary::host::RealHost,
         &gone,
         &["rev-parse", "--show-toplevel"],
         None,
@@ -751,7 +751,7 @@ fn a_host_repository_that_was_moved_away_is_named_as_missing() -> Checked {
     // 無いのはgitではなく、登録したrepositoryである。
     let root = tempfile::tempdir().required()?;
     let error = host_git(
-        &crate::boundary::host::RealHost::default(),
+        &crate::boundary::host::RealHost,
         &root.path().join("moved-away"),
         &["rev-parse", "--show-toplevel"],
         None,

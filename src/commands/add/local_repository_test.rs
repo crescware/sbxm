@@ -27,7 +27,7 @@ fn resolve(
     name: Option<&str>,
 ) -> crate::diagnostics::Result<LocalRepository> {
     let parent = ProjectParent::at(parent)?;
-    LocalRepository::resolve(&RealHost::default(), &parent, path, name)
+    LocalRepository::resolve(&RealHost, &parent, path, name)
 }
 
 fn text(path: &Path) -> Checked<&str> {
