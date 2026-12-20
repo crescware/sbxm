@@ -21,10 +21,25 @@ fn login_is_checked_with_a_captured_read_only_probe_without_the_ssh_agent() -> C
 }
 
 #[test]
-fn missing_executables_are_unobservable_and_do_not_ask_for_login() -> Checked {
+fn missing_executables_keep_the_command_error_and_do_not_ask_for_login() -> Checked {
     let error = require_signed_in(&FakeHost::new()).refused_because("sbx is not installed")?;
-    assert_eq!(error.first_id(), Some(ErrorId::SbxLoginUnobservable));
+    assert_eq!(error.first_id(), Some(ErrorId::ExternalCommandNotFound));
     assert!(error.diagnostics()[0].remediation.is_none());
+    Ok(())
+}
+
+#[test]
+fn an_unknown_cli_failure_keeps_its_own_diagnostic_and_stderr() -> Checked {
+    let stderr = "error: unsupported setting\nDocker Sandboxes Update Available\n";
+    let host = FakeHost::macos().failing("sbx ls --json", stderr, 1);
+    let error = require_signed_in(&host).refused_because("the CLI rejected a setting")?;
+    let diagnostic = error.diagnostics().first().required()?;
+    assert_eq!(diagnostic.id, ErrorId::ExternalCommandFailed);
+    assert_eq!(
+        diagnostic.external.as_ref().required()?.stderr,
+        stderr.as_bytes()
+    );
+    assert!(diagnostic.remediation.is_none());
     Ok(())
 }
 

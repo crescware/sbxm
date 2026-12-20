@@ -1,7 +1,7 @@
 use crate::boundary::host::protocol::SandboxEntry;
 use crate::boundary::host::{HostEnvironment, TimeoutClass};
 use crate::design::{Fact, ProgressSink, Remediation};
-use crate::diagnostics::{Diagnostic, Error, ErrorId, Result};
+use crate::diagnostics::{Error, ErrorId, Result};
 use crate::msg;
 use crate::support::daemon;
 
@@ -16,41 +16,24 @@ pub fn require_signed_in(
     progress: &mut dyn ProgressSink,
 ) -> Result<Vec<SandboxEntry>> {
     progress.step(msg!("progress-inspect-login"));
-    daemon::list_with_timeout(host, TimeoutClass::Probe, progress).map_err(unobservable)
+    daemon::list_with_timeout(host, TimeoutClass::Probe, progress).map_err(explain_timeout)
 }
 
-fn unobservable(error: Error) -> Error {
-    if error == Error::Canceled
-        || error.contains_id(ErrorId::SbxLoginMissing)
-        || error.contains_id(ErrorId::SbxLoginResumeHoldoff)
-        || error.contains_id(ErrorId::ExternalOutputUnparseable)
+// 応答を待ち切れなかったときだけlogin確認の時間切れを案内する。未知の終了理由は
+// loginに結び付けず、sbxの出力と元の診断をそのまま伝える。
+fn explain_timeout(mut error: Error) -> Error {
+    if let Error::Diagnostics(diagnostics) = &mut error
+        && let [diagnostic] = diagnostics.as_mut_slice()
+        && diagnostic.id == ErrorId::ExternalCommandTimeout
     {
-        return error;
-    }
-    let mut diagnostic = Diagnostic::new(
-        ErrorId::SbxLoginUnobservable,
-        msg!("error-sbx-login-unobservable"),
-    );
-    diagnostic.facts = error
-        .diagnostics()
-        .first()
-        .map_or_else(Vec::new, |source| source.facts.clone());
-    if let Some(source) = error.diagnostics().first() {
+        diagnostic.id = ErrorId::SbxLoginUnobservable;
         diagnostic
             .facts
-            .insert(0, Fact::reason(source.description.clone()));
-        if let Some(external) = &source.external {
-            diagnostic = diagnostic.external(external.clone());
-        }
-        if matches!(
-            source.id,
-            ErrorId::ExternalCommandFailed | ErrorId::ExternalCommandTimeout
-        ) {
-            diagnostic = diagnostic.remediation(
-                Remediation::text(msg!("remediation-sbx-login-unobservable"))
-                    .try_run("sbx diagnose"),
-            );
-        }
+            .insert(0, Fact::reason(diagnostic.description.clone()));
+        diagnostic.description = msg!("error-sbx-login-unobservable");
+        diagnostic.remediation = Some(
+            Remediation::text(msg!("remediation-sbx-login-unobservable")).try_run("sbx diagnose"),
+        );
     }
-    Error::single(diagnostic)
+    error
 }

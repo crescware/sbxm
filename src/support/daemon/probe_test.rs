@@ -16,13 +16,13 @@ use crate::time::{Clock, Moment};
 
 use super::list_retrying;
 
-const UNAVAILABLE: &str =
-    "503 Service Unavailable: docker login service unavailable: temporary network failure";
-const RESUME_HOLDOFF: &str = "503 Service Unavailable: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue";
+const UNAVAILABLE: &str = "error: docker login service unavailable: temporary network failure";
+const RESUME_HOLDOFF: &str = "error: list sandboxes: list local runtimes: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue; this should resolve automatically, try again shortly";
 
 #[derive(Clone, Copy)]
 enum Reply {
     Listing(&'static str),
+    ListingWithNotice,
     Failed(&'static str),
     Timeout,
     Canceled,
@@ -84,6 +84,12 @@ impl AnsweredHost for Host<'_> {
             .unwrap_or(Reply::Listing("[]"));
         match reply {
             Reply::Listing(output) => Ok(outcome(spec, 0, output)),
+            Reply::ListingWithNotice => Ok(outcome_with_stderr(
+                spec,
+                0,
+                "[]",
+                "Docker Sandboxes Update Available\nRun it now? [y/N]",
+            )),
             Reply::Failed(stderr) => Ok(outcome_with_stderr(spec, 1, "", stderr)),
             Reply::Timeout => {
                 self.clock.advance(Duration::from_secs(10));
@@ -110,6 +116,20 @@ fn probe(
     progress: &mut RecordedOutput,
 ) -> Result<Vec<crate::boundary::host::protocol::SandboxEntry>> {
     list_retrying(host, TimeoutClass::Probe, host.clock, progress, &|| false)
+}
+
+#[test]
+fn a_successful_listing_ignores_update_notices_on_stderr() -> Checked {
+    let clock = ScriptedClock::default();
+    let host = Host::new(&clock, &[Reply::ListingWithNotice]);
+    assert!(
+        probe(&host, &mut RecordedOutput::new())
+            .required()?
+            .is_empty()
+    );
+    assert_eq!(host.calls.borrow().len(), 1);
+    assert!(host.helpers.borrow().is_empty());
+    Ok(())
 }
 
 #[test]
@@ -499,18 +519,23 @@ fn a_timeout_can_recover_and_a_truncated_listing_cannot_start_a_second_retry_bud
 fn permanent_failures_and_cancellation_do_not_retry() -> Checked {
     for reply in [
         Reply::Failed("401 Unauthorized: user is not authenticated to Docker"),
+        Reply::Failed("401 Unauthorized: docker login service unavailable: post-resume hold-off"),
+        Reply::Failed("403 Forbidden: docker login service unavailable"),
         Reply::Failed("503 Service Unavailable: another service"),
+        Reply::Failed("Docker Sandboxes Update Available"),
         Reply::Failed("permission denied"),
         Reply::Missing,
         Reply::Canceled,
         Reply::Listing("null"),
         Reply::Listing("not JSON"),
+        Reply::Listing("[]\nDocker Sandboxes Update Available"),
     ] {
         let clock = ScriptedClock::default();
         let host = Host::new(&clock, &[reply]);
         let mut progress = RecordedOutput::new();
         probe(&host, &mut progress).refused_because("this failure is not temporary")?;
         assert_eq!(host.calls.borrow().len(), 1);
+        assert!(host.helpers.borrow().is_empty());
         assert!(clock.slept.borrow().is_empty());
         assert!(progress.steps.is_empty());
     }

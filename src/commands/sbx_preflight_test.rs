@@ -261,7 +261,7 @@ fn all_sandbox_commands_explain_unobservable_resume_holdoff_without_retries_or_e
                 let host = RecordingHost {
                     host: FakeHost::macos().failing(
                         "sbx ls --json",
-                        "error: list sandboxes: 503 Service Unavailable: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue",
+                        "error: list sandboxes: list local runtimes: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue; this should resolve automatically, try again shortly",
                         1,
                     ),
                     calls: RefCell::new(Vec::new()),

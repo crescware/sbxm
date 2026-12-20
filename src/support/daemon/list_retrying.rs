@@ -1,8 +1,7 @@
 use std::time::Duration;
 
 use crate::boundary::host::protocol::{
-    SandboxEntry, is_listing_cut_short, is_login_resume_holdoff, is_login_unavailable,
-    parse_sandbox_list,
+    LoginServiceFailure, SandboxEntry, is_listing_cut_short, parse_sandbox_list,
 };
 use crate::boundary::host::{CommandSpec, EnvPolicy, HostEnvironment, TimeoutClass};
 use crate::design::{Fact, ProgressSink};
@@ -118,15 +117,20 @@ fn attempt(
                 .map(|_| RetryReason::Incomplete);
             (result, retry)
         }
+        Err(error) if error.contains_id(ErrorId::ExternalCommandTimeout) => {
+            (Err(error), Some(RetryReason::Timeout))
+        }
         Err(error) => {
-            if error.contains_id(ErrorId::ExternalCommandFailed)
-                && let Some(external) = error
-                    .diagnostics()
-                    .iter()
-                    .filter_map(|diagnostic| diagnostic.external.as_ref())
-                    .find(|external| is_login_resume_holdoff(&external.stderr))
-            {
-                return (
+            let failure = error
+                .diagnostics()
+                .iter()
+                .filter(|diagnostic| diagnostic.id == ErrorId::ExternalCommandFailed)
+                .filter_map(|diagnostic| diagnostic.external.as_ref())
+                .find_map(|external| {
+                    LoginServiceFailure::from_stderr(&external.stderr).map(|kind| (kind, external))
+                });
+            match failure {
+                Some((LoginServiceFailure::ResumeHoldoff, external)) => (
                     Err(Error::single(
                         Diagnostic::notice(
                             ErrorId::SbxLoginResumeHoldoff,
@@ -135,23 +139,12 @@ fn attempt(
                         .external(external.clone()),
                     )),
                     None,
-                );
+                ),
+                Some((LoginServiceFailure::Unavailable, _)) => {
+                    (Err(error), Some(RetryReason::Unavailable))
+                }
+                None => (Err(error), None),
             }
-            let retry = if error.contains_id(ErrorId::ExternalCommandTimeout) {
-                Some(RetryReason::Timeout)
-            } else if error.contains_id(ErrorId::ExternalCommandFailed)
-                && error.diagnostics().iter().any(|diagnostic| {
-                    diagnostic
-                        .external
-                        .as_ref()
-                        .is_some_and(|external| is_login_unavailable(&external.stderr))
-                })
-            {
-                Some(RetryReason::Unavailable)
-            } else {
-                None
-            };
-            (Err(error), retry)
         }
     }
 }

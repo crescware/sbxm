@@ -65,21 +65,18 @@ fn unrelated_failures_are_not_treated_as_missing_docker_login() {
 }
 
 #[test]
-fn only_a_temporary_docker_login_service_failure_is_recognized() {
+fn login_service_unavailability_does_not_require_a_printed_http_status() {
     for output in [
-        "request failed: 503 Service Unavailable: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue",
         "503 SERVICE UNAVAILABLE: DOCKER LOGIN SERVICE UNAVAILABLE",
-    ] {
-        assert!(is_login_unavailable(output.as_bytes()), "{output}");
-    }
-    for output in [
-        "",
-        "503 Service Unavailable",
         "docker login service unavailable",
-        "401 Unauthorized: user is not authenticated to Docker",
-        "503 Service Unavailable: unrelated service unavailable",
+        "error: docker login service unavailable: temporary network failure",
+        "docker login service unavailable\nother service: post-resume hold-off",
     ] {
-        assert!(!is_login_unavailable(output.as_bytes()), "{output}");
+        assert_eq!(
+            LoginServiceFailure::from_stderr(output.as_bytes()),
+            Some(LoginServiceFailure::Unavailable),
+            "{output}"
+        );
     }
 }
 
@@ -88,16 +85,35 @@ fn only_an_explicit_docker_login_resume_holdoff_is_recognized() {
     for output in [
         "request failed: 503 Service Unavailable: docker login service unavailable: within the post-resume hold-off window docker session could not be refreshed due to a network issue",
         "503 SERVICE UNAVAILABLE: DOCKER LOGIN SERVICE UNAVAILABLE: WITHIN THE POST-RESUME HOLD-OFF WINDOW",
+        "error: list sandboxes: list local runtimes: docker login service unavailable: within the post-resume hold-off window",
+        "Docker Sandboxes Update Available\nDocker login service unavailable (post resume holdoff)",
+        "docker login service unavailable: post-resume hold-off\nDocker Sandboxes Update Available",
     ] {
-        assert!(is_login_resume_holdoff(output.as_bytes()), "{output}");
+        assert_eq!(
+            LoginServiceFailure::from_stderr(output.as_bytes()),
+            Some(LoginServiceFailure::ResumeHoldoff),
+            "{output}"
+        );
     }
+}
+
+#[test]
+fn unrelated_errors_and_authentication_rejections_do_not_trigger_retries() {
     for output in [
         "",
-        "503 Service Unavailable: docker login service unavailable",
+        "Docker Sandboxes Update Available",
+        "503 Service Unavailable",
+        "401 Unauthorized: user is not authenticated to Docker",
+        "503 Service Unavailable: unrelated service unavailable",
         "within the post-resume hold-off window",
         "503 Service Unavailable: another service: within the post-resume hold-off window",
         "401 Unauthorized: docker login service unavailable: within the post-resume hold-off window",
+        "403 Forbidden: docker login service unavailable",
     ] {
-        assert!(!is_login_resume_holdoff(output.as_bytes()), "{output}");
+        assert_eq!(
+            LoginServiceFailure::from_stderr(output.as_bytes()),
+            None,
+            "{output}"
+        );
     }
 }
