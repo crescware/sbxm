@@ -231,14 +231,17 @@ fn security_sensitive_runs_touch_no_environment_variable_other_than_the_ssh_agen
     // `DOCKER_SANDBOXES_ROOT_SIZE`のような他の変数は、実際のprocess environmentを
     // 動かさずとも、この一覧が`SSH_AUTH_SOCK`の除去だけであることで素通りすると示せる。
     let spec = CommandSpec::probe("true", &[]).env(EnvPolicy::InheritWithoutSshAgent);
-    let command = configure(&spec);
+    let command = configure(&spec, None);
     let envs: Vec<(&std::ffi::OsStr, Option<&std::ffi::OsStr>)> = command.get_envs().collect();
     assert_eq!(envs, [(std::ffi::OsStr::new("SSH_AUTH_SOCK"), None)]);
 }
 
 /// `spec`の子processへ明示的に渡す変数を、名前の順に並べる。
-fn explicit_envs(spec: &CommandSpec) -> Vec<(String, Option<String>)> {
-    let command = configure(spec);
+fn explicit_envs(
+    spec: &CommandSpec,
+    version: Option<protocol::CliVersion>,
+) -> Vec<(String, Option<String>)> {
+    let command = configure(spec, version);
     let mut envs: Vec<(String, Option<String>)> = command
         .get_envs()
         .map(|(name, value)| {
@@ -257,12 +260,11 @@ fn set(name: &str) -> (String, Option<String>) {
 }
 
 #[test]
-fn sbx_runs_without_sending_usage_or_fetching_feature_flags() {
-    // sign-inした`sbx`は、この2つでそれぞれ約0.45秒待つ。止めても一覧は数msで返る。
+fn older_sbx_runs_without_sending_usage_or_fetching_feature_flags() {
     let spec = CommandSpec::probe("sbx", &["ls", "--json"]).env(EnvPolicy::InheritWithoutSshAgent);
 
     assert_eq!(
-        explicit_envs(&spec),
+        explicit_envs(&spec, protocol::CliVersion::parse("0.56.0")),
         [
             set("DOCKER_SANDBOXES_DISABLE_UNLEASH"),
             set("SBX_NO_TELEMETRY"),
@@ -272,12 +274,37 @@ fn sbx_runs_without_sending_usage_or_fetching_feature_flags() {
 }
 
 #[test]
+fn unverified_and_newer_sbx_keep_the_callers_telemetry_settings() {
+    for version in [
+        None,
+        protocol::CliVersion::parse("0.57.0"),
+        protocol::CliVersion::parse("1.0.0"),
+    ] {
+        let listing =
+            CommandSpec::probe("sbx", &["ls", "--json"]).env(EnvPolicy::InheritWithoutSshAgent);
+        assert_eq!(
+            explicit_envs(&listing, version),
+            [
+                set("DOCKER_SANDBOXES_DISABLE_UNLEASH"),
+                ("SSH_AUTH_SOCK".to_string(), None),
+            ]
+        );
+        let ssh = CommandSpec::probe("sbx", &["settings", "get", "feature.ssh", "--json"])
+            .env(EnvPolicy::SbxSsh);
+        assert_eq!(
+            explicit_envs(&ssh, version),
+            [("SSH_AUTH_SOCK".to_string(), None)]
+        );
+    }
+}
+
+#[test]
 fn ordinary_sbx_runs_are_quieted_even_without_an_explicit_environment_policy() {
     // `status`は`sbx`をpolicyを指定せずに起動する。そこでも同じ2つを付ける。
-    let spec = CommandSpec::probe("sbx", &["version"]);
+    let spec = CommandSpec::probe("sbx", &["daemon", "status", "--json"]);
 
     assert_eq!(
-        explicit_envs(&spec),
+        explicit_envs(&spec, protocol::CliVersion::parse("0.55.0")),
         [
             set("DOCKER_SANDBOXES_DISABLE_UNLEASH"),
             set("SBX_NO_TELEMETRY")
@@ -289,7 +316,10 @@ fn ordinary_sbx_runs_are_quieted_even_without_an_explicit_environment_policy() {
 fn programs_other_than_sbx_are_not_given_the_sbx_variables() {
     let spec = CommandSpec::probe("git", &["--version"]).env(EnvPolicy::InheritWithoutSshAgent);
 
-    assert_eq!(explicit_envs(&spec), [("SSH_AUTH_SOCK".to_string(), None)]);
+    assert_eq!(
+        explicit_envs(&spec, protocol::CliVersion::parse("0.56.0")),
+        [("SSH_AUTH_SOCK".to_string(), None)]
+    );
 }
 
 #[test]
@@ -299,7 +329,7 @@ fn git_in_a_host_repository_forgets_where_the_caller_pointed_git() {
     let spec = CommandSpec::probe("git", &[])
         .env(EnvPolicy::HostRepository)
         .working_dir(Path::new("/work/example-repo"));
-    let command = configure(&spec);
+    let command = configure(&spec, None);
     let envs: Vec<(&std::ffi::OsStr, Option<&std::ffi::OsStr>)> = command.get_envs().collect();
     let removed = |name: &str| envs.contains(&(std::ffi::OsStr::new(name), None));
     for name in [
@@ -1100,7 +1130,7 @@ fn ssh_settings_keep_the_callers_feature_flag_environment_instead_of_disabling_i
     let spec = CommandSpec::probe("sbx", &["settings", "get", "feature.ssh", "--json"])
         .env(EnvPolicy::SbxSsh);
     assert_eq!(
-        explicit_envs(&spec),
+        explicit_envs(&spec, protocol::CliVersion::parse("0.56.0")),
         [set("SBX_NO_TELEMETRY"), ("SSH_AUTH_SOCK".to_string(), None)]
     );
 }

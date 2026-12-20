@@ -21,7 +21,7 @@ pub(crate) fn run_streaming<O: Pipes + Signals>(
     sink: &mut dyn Write,
     limit: u64,
 ) -> Result<CommandOutcome> {
-    let mut command = configure(spec);
+    let mut command = configure(spec, os.sbx_version());
     // `run_inner`と同じく専用のprocess groupへ置き、端末からのCtrl-Cを子孫へ届けない。
     os.own_group(&mut command);
     let signal = SignalGuard::new(os).map_err(|error| spawn_failure(spec, &error))?;

@@ -51,7 +51,7 @@ pub(super) fn execute(invocation: Invocation, command: Result<Command>) -> ExitC
         locale,
         can_prompt: invocation.can_prompt(),
     };
-    let real = &RealHost;
+    let real = &RealHost::default();
     let traced = trace
         .as_ref()
         .map(|trace| Traced::new(real, Rc::clone(trace)));

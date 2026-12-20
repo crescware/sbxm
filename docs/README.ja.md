@@ -396,11 +396,11 @@ Sandbox内に残すべきものがないと別途確認できた場合に限っ�
 
 ## sbxmがsbxを起動するとき
 
-sbxmは、通常の操作では`sbx`に`SBX_NO_TELEMETRY=1`と`DOCKER_SANDBOXES_DISABLE_UNLEASH=1`を付けて起動します。付けないと、sign-inした`sbx`は起動のたびに、利用状況の送信に約0.45秒、feature flagの取得にも同じくらいかけます。daemonが一覧を返すのは数msです。2つを付けると、`sbx ls`1回が約0.9秒から約0.05秒になります。
+通常の操作では、起動時のfeature flagの取得を省くため、sbxmは`sbx`に`DOCKER_SANDBOXES_DISABLE_UNLEASH=1`を付けます。SSH設定の確認と修復では、SSH endpointの既定値が変わらないように、呼び出し元のfeature flagの設定を引き継ぎます。
 
-この2つの変数は、sbxmが起動した`sbx`のprocessにだけ届きます。environmentへの追加でDocker Sandboxesの設定を書き換えることはありません。ただし、sbxmが起動した`sbx`がDocker Sandboxesのdaemonを起動した場合は、daemonが再起動するまで、この変数を持ち続けることがあります。
+CLIがv0.55.xまたはv0.56.xだと確認できた場合は、利用状況の送信を止めるため、以後の起動に`SBX_NO_TELEMETRY=1`も付けます。[Docker Sandboxes v0.57.0](https://github.com/docker/sbx-releases/releases/tag/v0.57.0)でこの変数は廃止されました。v0.57.0以降はDocker Sandboxesの設定に従います。ご自身でこの変数を設定している場合は、Dockerの移行手順に従って利用状況を送信しない設定を保存してください。
 
-SSH設定の観測と承認されたSSH修復は例外です。利用状況の送信は止めますが、SSH endpointの観測や再起動によってfeatureの既定値が変わらないよう、feature flagについては呼び出し元のenvironmentをそのまま使います。
+これらの変数はsbxmが起動した`sbx`に付きます。その`sbx`がdaemonを起動した場合は、再起動までdaemonが変数を持ち続けることがあります。sbxmが利用状況の送信設定を保存したり、そのためにdaemonを再起動したりすることはありません。
 
 ## コマンド一覧
 

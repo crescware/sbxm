@@ -33,6 +33,8 @@ pub trait AnsweredHost {
 }
 
 impl<T: AnsweredHost> HostEnvironment for T {
+    fn set_sbx_version(&self, _version: crate::boundary::host::protocol::CliVersion) {}
+
     fn command_exists(&self, program: &str) -> bool {
         self.has_command(program)
     }

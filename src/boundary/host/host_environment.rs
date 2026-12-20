@@ -12,6 +12,9 @@ use super::{CommandOutcome, CommandSpec, Executable, TerminalCommand};
 /// 差し込みで受け取る。実際のhost（`RealHost`）はOS層の基本操作を、testのhostは答えを再生する
 /// 基本操作を差し込む。
 pub trait HostEnvironment {
+    /// この実行で確認したCLIのversionを、以降のsbxの起動に使う。
+    fn set_sbx_version(&self, version: super::protocol::CliVersion);
+
     fn command_exists(&self, program: &str) -> bool;
 
     /// PATH上で`program`として起動されるfileの実体を、実行せずに観測する。

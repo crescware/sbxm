@@ -1,6 +1,8 @@
+use std::cell::Cell;
 use std::io::Write;
 use std::time::Duration;
 
+use crate::boundary::host::protocol::CliVersion;
 use crate::boundary::host::{
     CommandOutcome, CommandSpec, Executable, HostEnvironment, TerminalCommand, exists_on_path,
     inspect_executable_on_path, run_inner, run_streaming, run_terminal_inner,
@@ -14,9 +16,16 @@ use super::SystemClock;
 ///
 /// このdirectoryの`system_*.rs`が実装するOSの基本操作と`SystemClock`を、判断のcodeへ
 /// そのまま渡す。何をどの順で呼ぶかは、すべて`boundary::host`が決める。
-pub struct RealHost;
+#[derive(Default)]
+pub struct RealHost {
+    pub(super) sbx_version: Cell<Option<CliVersion>>,
+}
 
 impl HostEnvironment for RealHost {
+    fn set_sbx_version(&self, version: CliVersion) {
+        self.sbx_version.set(Some(version));
+    }
+
     fn command_exists(&self, program: &str) -> bool {
         exists_on_path(program)
     }

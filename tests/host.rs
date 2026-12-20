@@ -435,6 +435,7 @@ impl Host {
             // 用意したhost toolだけを見せる。
             .env("PATH", &self.bin)
             .env("SBXM_FAKE", &self.fake)
+            .env_remove("SBX_NO_TELEMETRY")
             // 色の有無で表示文字列が変わらないようにする。
             .env("NO_COLOR", "1")
             .env_remove("TERM")
@@ -708,21 +709,34 @@ fn ls_exits_with_zero_when_every_registered_project_is_settled() -> Checked {
 }
 
 #[test]
-fn ordinary_sbx_runs_skip_usage_reports_and_feature_flags() -> Checked {
-    let host = Host::new()?;
-    host.registered()?;
-
-    let run = host.run(&["--lang", "en", "ls"])?;
-
-    assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
-    let seen = std::fs::read_to_string(host.fake.join("sbx-env"))
-        .required_because("sbx recorded the environment it was given")?;
-    assert!(!seen.is_empty(), "{}", host.invocations()?);
-    for line in seen.lines() {
-        assert_eq!(
-            line, "SBX_NO_TELEMETRY=1 DOCKER_SANDBOXES_DISABLE_UNLEASH=1",
-            "{seen}"
-        );
+fn telemetry_override_is_limited_to_legacy_sbx_after_the_version_check() -> Checked {
+    for (version, telemetry) in [("0.56.0", "1"), ("0.57.0", ""), ("1.0.0", "")] {
+        let host = Host::new()?;
+        // version確認には旧変数を渡さない。その後の起動は実際に受け取った変数を記録する。
+        std::fs::write(
+            host.bin.join("sbx.sh"),
+            format!(
+                r#"if [ "$*" = version ]; then
+    [ -z "${{SBX_NO_TELEMETRY-}}" ] || exit 1
+    echo 'sbx version v{version}'
+    exit 0
+fi
+{HOST_TOOL}"#
+            ),
+        )
+        .required_because("the selected sbx version responds")?;
+        let run = host.run(&["--verbose", "--lang", "en", "ls"])?;
+        assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
+        let seen = std::fs::read_to_string(host.fake.join("sbx-env"))
+            .required_because("sbx recorded the environment it was given")?;
+        assert!(!seen.is_empty(), "{}", host.invocations()?);
+        for line in seen.lines() {
+            assert_eq!(
+                line,
+                format!("SBX_NO_TELEMETRY={telemetry} DOCKER_SANDBOXES_DISABLE_UNLEASH=1"),
+                "sbx {version}: {seen}"
+            );
+        }
     }
     Ok(())
 }

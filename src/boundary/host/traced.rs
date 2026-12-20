@@ -114,6 +114,10 @@ impl<'a> Traced<'a> {
 }
 
 impl HostEnvironment for Traced<'_> {
+    fn set_sbx_version(&self, version: super::protocol::CliVersion) {
+        self.inner.set_sbx_version(version);
+    }
+
     fn command_exists(&self, program: &str) -> bool {
         self.inner.command_exists(program)
     }

@@ -31,15 +31,14 @@ pub fn require_supported_version(
         ));
     }
     let executable = host.inspect_executable("sbx");
-    if host_tools::recorded_version(
+    if let Some(version) = host_tools::recorded_version(
         location,
         "sbx",
         executable.as_ref(),
         MINIMUM_CLI_VERSION,
         progress,
-    )
-    .is_some()
-    {
+    ) {
+        host.set_sbx_version(version);
         return Ok(());
     }
     progress.step(msg!("progress-inspect-sbx-version"));
@@ -54,6 +53,7 @@ pub fn require_supported_version(
         ))
     })?;
     require_minimum_version(observed)?;
+    host.set_sbx_version(observed);
     host_tools::record(location, "sbx", executable.as_ref(), observed, progress);
     Ok(())
 }

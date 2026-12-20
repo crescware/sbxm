@@ -3,7 +3,10 @@ use std::process::{Command, Stdio};
 use super::{CommandSpec, OutputPolicy, apply_env};
 
 /// program、argument、environment、作業directory、streamの向き先を決める。
-pub(super) fn configure(spec: &CommandSpec) -> Command {
+pub(super) fn configure(
+    spec: &CommandSpec,
+    sbx_version: Option<super::protocol::CliVersion>,
+) -> Command {
     let mut command = Command::new(&spec.program);
     if spec.read_only
         && spec.program == "sbx"
@@ -25,6 +28,7 @@ pub(super) fn configure(spec: &CommandSpec) -> Command {
         &spec.program,
         spec.env,
         spec.working_dir.as_deref(),
+        sbx_version,
     );
     if let Some(directory) = &spec.working_dir {
         command.current_dir(directory);

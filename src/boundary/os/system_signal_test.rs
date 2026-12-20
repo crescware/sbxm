@@ -30,11 +30,12 @@ use super::RealHost;
 /// の中で、置いて外すことを何度も繰り返す。
 #[test]
 fn an_interrupt_watch_can_be_placed_again_and_removed() -> Checked {
-    let first = RealHost.watch_interrupts(&Arc::new(AtomicBool::new(false)))?;
-    let second = RealHost.watch_interrupts(&Arc::new(AtomicBool::new(false)))?;
+    let host = RealHost::default();
+    let first = host.watch_interrupts(&Arc::new(AtomicBool::new(false)))?;
+    let second = host.watch_interrupts(&Arc::new(AtomicBool::new(false)))?;
 
-    assert!(RealHost.stop_watching(second));
-    assert!(RealHost.stop_watching(first));
+    assert!(host.stop_watching(second));
+    assert!(host.stop_watching(first));
     Ok(())
 }
 

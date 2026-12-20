@@ -402,11 +402,11 @@ Under `~/.sbxm`, sbxm keeps `registry.yaml` — the index of registered projects
 
 ## How sbxm runs sbx
 
-For ordinary operations, sbxm starts `sbx` with `SBX_NO_TELEMETRY=1` and `DOCKER_SANDBOXES_DISABLE_UNLEASH=1`. Without them, a signed-in `sbx` spends about 0.45 seconds on sending usage data and about as long on fetching feature flags each time it starts, while the daemon answers a listing within a few milliseconds. With both set, one `sbx ls` takes about 0.05 seconds instead of 0.9.
+For ordinary operations, sbxm sets `DOCKER_SANDBOXES_DISABLE_UNLEASH=1` to skip fetching feature flags at startup. When checking or repairing SSH settings, sbxm keeps the caller's feature flags so the SSH endpoint uses its usual defaults.
 
-These environment overrides reach only the `sbx` processes that sbxm starts and do not write Docker Sandboxes settings. If one of the `sbx` processes that sbxm starts is the one that starts the Docker Sandboxes daemon, the daemon may keep the variables until it restarts.
+After confirming that the CLI is v0.55.x or v0.56.x, sbxm also sets `SBX_NO_TELEMETRY=1` to skip usage reporting. [Docker Sandboxes v0.57.0](https://github.com/docker/sbx-releases/releases/tag/v0.57.0) retired this variable. On newer versions, your Docker Sandboxes settings control usage reporting. If you export the old variable yourself, follow Docker's migration instructions to save your opt-out.
 
-SSH setting observations and approved SSH repairs are an exception: they still disable usage reports, but preserve the caller's feature-flag behavior so that observing or restarting the SSH endpoint does not change its defaults.
+These overrides apply to the `sbx` processes that sbxm starts. A daemon started by one of those processes may retain them until it restarts. sbxm does not change your saved telemetry settings or restart the daemon to apply them.
 
 ## Command overview
 

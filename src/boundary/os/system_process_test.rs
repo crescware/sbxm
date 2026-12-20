@@ -32,7 +32,7 @@ fn reading_child() -> Checked<Child> {
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    Ok(RealHost.start(&mut command)?)
+    Ok(RealHost::default().start(&mut command)?)
 }
 
 /// C8: 起動する相手が無いときも、作業directoryが無いときも、起動は同じ`NotFound`で失敗する。
@@ -41,11 +41,12 @@ fn reading_child() -> Checked<Child> {
 /// 名指しする。
 #[test]
 fn a_missing_program_and_a_missing_directory_both_fail_as_not_found() -> Checked {
+    let host = RealHost::default();
     let dir = temp_dir()?;
 
     let mut command = Command::new("sbxm-contract-no-such-program");
     command.stdin(Stdio::null());
-    let program = RealHost
+    let program = host
         .start(&mut command)
         .refused_because("the program does not exist")?;
     assert_eq!(program.kind(), ErrorKind::NotFound, "{program:?}");
@@ -54,7 +55,7 @@ fn a_missing_program_and_a_missing_directory_both_fail_as_not_found() -> Checked
     command
         .current_dir(dir.path().join("missing"))
         .stdin(Stdio::null());
-    let directory = RealHost
+    let directory = host
         .start(&mut command)
         .refused_because("the working directory does not exist")?;
     assert_eq!(directory.kind(), ErrorKind::NotFound, "{directory:?}");
@@ -70,7 +71,7 @@ fn a_directory_given_as_the_program_fails_otherwise() -> Checked {
 
     let mut command = Command::new(dir.path());
     command.stdin(Stdio::null());
-    let error = RealHost
+    let error = RealHost::default()
         .start(&mut command)
         .refused_because("a directory is not a program")?;
     assert_ne!(error.kind(), ErrorKind::NotFound, "{error:?}");
@@ -93,7 +94,7 @@ fn a_file_open_for_writing_cannot_be_executed() -> Checked {
 
     let mut command = Command::new(&path);
     command.stdin(Stdio::null());
-    let started = RealHost.start(&mut command);
+    let started = RealHost::default().start(&mut command);
     drop(writing);
     refused_while_written(started)
 }
@@ -120,7 +121,7 @@ fn refused_while_written(started: io::Result<Child>) -> Checked {
             "{error:?}"
         ),
         Ok(mut child) => {
-            let status = RealHost.wait_exit(&mut child)?;
+            let status = RealHost::default().wait_exit(&mut child)?;
             assert!(status.success(), "{status:?}");
         }
     }
@@ -133,14 +134,15 @@ fn refused_while_written(started: io::Result<Child>) -> Checked {
 /// `terminate_child`は猶予を与えずに終わらせ、終了statusを引き取ってzombieを残さない。
 #[test]
 fn an_ended_and_waited_child_is_gone() -> Checked {
+    let host = RealHost::default();
     let mut child = reading_child()?;
-    let _holding = RealHost
+    let _holding = host
         .take_stdin(&mut child)
         .required_because("the input pipe was created")?;
     let pid = Pid::from_child(&child);
 
-    RealHost.end_child(&mut child)?;
-    let status = RealHost.wait_exit(&mut child)?;
+    host.end_child(&mut child)?;
+    let status = host.wait_exit(&mut child)?;
     assert_eq!(status.signal(), Some(Signal::KILL.as_raw()), "{status:?}");
 
     let gone =
@@ -156,18 +158,19 @@ fn an_ended_and_waited_child_is_gone() -> Checked {
 /// かったことをOSの原文とともに報告する。尋ねられない子を、終わったとも動いているともみなさない。
 #[test]
 fn a_child_reaped_elsewhere_cannot_be_checked_or_waited_for() -> Checked {
+    let host = RealHost::default();
     let mut command = Command::new("true");
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let mut child = RealHost.start(&mut command)?;
+    let mut child = host.start(&mut command)?;
     let pid = Pid::from_child(&child);
     let reaped = waitpid(Some(pid), WaitOptions::empty())
         .required_because("the child is reaped outside its handle")?;
     assert_eq!(reaped.map(|(reaped, _)| reaped), Some(pid));
 
-    let checked = RealHost
+    let checked = host
         .check_exit(&mut child)
         .refused_because("the child is no longer ours to check")?;
     assert_eq!(
@@ -175,7 +178,7 @@ fn a_child_reaped_elsewhere_cannot_be_checked_or_waited_for() -> Checked {
         Some(Errno::CHILD.raw_os_error()),
         "{checked:?}"
     );
-    let waited = RealHost
+    let waited = host
         .wait_exit(&mut child)
         .refused_because("the child is no longer ours to wait for")?;
     assert_eq!(
@@ -193,6 +196,7 @@ fn a_child_reaped_elsewhere_cannot_be_checked_or_waited_for() -> Checked {
 /// groupへ届くCtrl-Cは、子にも、daemonになりうる子孫にも届かない。
 #[test]
 fn a_child_in_its_own_group_takes_its_descendants_along() -> Checked {
+    let host = RealHost::default();
     // 子孫の`cat`は、このtestが持つ入力pipeを読み続ける。入力pipeを閉じるまで終わらない
     // ため、時間に頼らずに生かしておける。子孫のpidは、子が終わる前にstdoutへ書く。
     let mut command = Command::new("sh");
@@ -201,16 +205,16 @@ fn a_child_in_its_own_group_takes_its_descendants_along() -> Checked {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    RealHost.own_group(&mut command);
-    let mut child = RealHost.start(&mut command)?;
-    let holding = RealHost
+    host.own_group(&mut command);
+    let mut child = host.start(&mut command)?;
+    let holding = host
         .take_stdin(&mut child)
         .required_because("the input pipe was created")?;
-    let stdout = RealHost
+    let stdout = host
         .take_stdout(&mut child)
         .required_because("the output pipe was created")?;
     let group = Pid::from_child(&child);
-    let status = RealHost.wait_exit(&mut child)?;
+    let status = host.wait_exit(&mut child)?;
     assert!(status.success(), "{status:?}");
 
     // 子は終わっており、`echo`が書いた行はpipeにある。pipeのEOFは、子孫が出力の複製を
@@ -242,14 +246,15 @@ fn a_child_in_its_own_group_takes_its_descendants_along() -> Checked {
 /// 割り込みを見張らない。利用者のCtrl-Cは、sbxmへ届くのと同じく子へも届く。
 #[test]
 fn a_child_started_without_its_own_group_stays_in_ours() -> Checked {
+    let host = RealHost::default();
     let mut child = reading_child()?;
-    let _holding = RealHost
+    let _holding = host
         .take_stdin(&mut child)
         .required_because("the input pipe was created")?;
 
     let group = getpgid(Some(Pid::from_child(&child))).required_because("the child is alive")?;
-    RealHost.end_child(&mut child)?;
-    RealHost.wait_exit(&mut child)?;
+    host.end_child(&mut child)?;
+    host.wait_exit(&mut child)?;
     assert_eq!(group, getpgid(None).required_because("our own group")?);
     Ok(())
 }

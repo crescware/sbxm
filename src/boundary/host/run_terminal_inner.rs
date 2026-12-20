@@ -26,7 +26,7 @@ pub(crate) fn run_terminal_inner<O: Pipes>(
 ) -> Result<CommandOutcome> {
     let spec = command.spec();
     let limit = spec.timeout.duration();
-    let mut process = configure(spec);
+    let mut process = configure(spec, os.sbx_version());
 
     match spec.output() {
         // 何を書くか観測できないため、境界の空行を先に置く。
