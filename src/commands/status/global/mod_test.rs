@@ -791,15 +791,15 @@ fn login_output_that_states_nothing_about_the_session_is_not_read_as_signed_in()
 }
 
 #[test]
-fn a_login_probe_that_exits_non_zero_is_unobservable_and_keeps_the_original_stderr() -> Checked {
+fn a_daemon_failure_during_the_login_probe_keeps_the_command_error_and_stderr() -> Checked {
     let (_dir, location) = location_with_config(None)?;
     let host = FakeHost::macos().failing("sbx ls --json", "Error: the daemon is not running", 1);
 
     let status = diagnose(&location, &host);
 
     assert_eq!(status_of(&status, "status-item-login")?, StatusValue::Error);
-    let diagnostic = diagnosed(&status, ErrorId::SbxLoginUnobservable)?;
-    assert_eq!(reason(diagnostic)?.id, "error-external-command-failed");
+    let diagnostic = diagnosed(&status, ErrorId::ExternalCommandFailed)?;
+    assert_eq!(diagnostic.description.id, "error-external-command-failed");
     let external = diagnostic
         .external
         .as_ref()
