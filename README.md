@@ -20,7 +20,7 @@ The sandbox receives the Git identity and configuration files you choose, but no
 
 - macOS 14 or later on Apple silicon
 - Docker Desktop with a running Docker Engine
-- **[Docker Sandboxes CLI 0.55.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.57.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
 - Git 2.36 or later, and SSH
 - A GitHub personal access token for each repository you want to manage
 
@@ -402,11 +402,9 @@ Under `~/.sbxm`, sbxm keeps `registry.yaml` — the index of registered projects
 
 ## How sbxm runs sbx
 
-For ordinary operations, sbxm starts `sbx` with `SBX_NO_TELEMETRY=1` and `DOCKER_SANDBOXES_DISABLE_UNLEASH=1`. Without them, a signed-in `sbx` spends about 0.45 seconds on sending usage data and about as long on fetching feature flags each time it starts, while the daemon answers a listing within a few milliseconds. With both set, one `sbx ls` takes about 0.05 seconds instead of 0.9.
+For ordinary operations, sbxm sets `DOCKER_SANDBOXES_DISABLE_UNLEASH=1` to skip fetching feature flags at startup. When checking or repairing SSH settings, sbxm keeps the caller's feature flags so the SSH endpoint uses its usual defaults.
 
-These environment overrides reach only the `sbx` processes that sbxm starts and do not write Docker Sandboxes settings. If one of the `sbx` processes that sbxm starts is the one that starts the Docker Sandboxes daemon, the daemon may keep the variables until it restarts.
-
-SSH setting observations and approved SSH repairs are an exception: they still disable usage reports, but preserve the caller's feature-flag behavior so that observing or restarting the SSH endpoint does not change its defaults.
+A daemon started by `sbx` may keep this variable until it restarts. Docker Sandboxes controls usage reporting. If you previously set `SBX_NO_TELEMETRY`, follow [Docker’s migration instructions](https://github.com/docker/sbx-releases/releases/tag/v0.57.0) to save your opt-out.
 
 ## Command overview
 

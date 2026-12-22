@@ -435,6 +435,7 @@ impl Host {
             // 用意したhost toolだけを見せる。
             .env("PATH", &self.bin)
             .env("SBXM_FAKE", &self.fake)
+            .env_remove("SBX_NO_TELEMETRY")
             // 色の有無で表示文字列が変わらないようにする。
             .env("NO_COLOR", "1")
             .env_remove("TERM")
@@ -708,7 +709,7 @@ fn ls_exits_with_zero_when_every_registered_project_is_settled() -> Checked {
 }
 
 #[test]
-fn ordinary_sbx_runs_skip_usage_reports_and_feature_flags() -> Checked {
+fn sbx_skips_feature_flags_and_inherits_telemetry_settings() -> Checked {
     let host = Host::new()?;
     host.registered()?;
 
@@ -720,7 +721,7 @@ fn ordinary_sbx_runs_skip_usage_reports_and_feature_flags() -> Checked {
     assert!(!seen.is_empty(), "{}", host.invocations()?);
     for line in seen.lines() {
         assert_eq!(
-            line, "SBX_NO_TELEMETRY=1 DOCKER_SANDBOXES_DISABLE_UNLEASH=1",
+            line, "SBX_NO_TELEMETRY= DOCKER_SANDBOXES_DISABLE_UNLEASH=1",
             "{seen}"
         );
     }

@@ -257,15 +257,13 @@ fn set(name: &str) -> (String, Option<String>) {
 }
 
 #[test]
-fn sbx_runs_without_sending_usage_or_fetching_feature_flags() {
-    // sign-inした`sbx`は、この2つでそれぞれ約0.45秒待つ。止めても一覧は数msで返る。
+fn sbx_skips_feature_flags_and_leaves_telemetry_to_the_caller() {
     let spec = CommandSpec::probe("sbx", &["ls", "--json"]).env(EnvPolicy::InheritWithoutSshAgent);
 
     assert_eq!(
         explicit_envs(&spec),
         [
             set("DOCKER_SANDBOXES_DISABLE_UNLEASH"),
-            set("SBX_NO_TELEMETRY"),
             ("SSH_AUTH_SOCK".to_string(), None),
         ]
     );
@@ -273,15 +271,11 @@ fn sbx_runs_without_sending_usage_or_fetching_feature_flags() {
 
 #[test]
 fn ordinary_sbx_runs_are_quieted_even_without_an_explicit_environment_policy() {
-    // `status`は`sbx`をpolicyを指定せずに起動する。そこでも同じ2つを付ける。
     let spec = CommandSpec::probe("sbx", &["version"]);
 
     assert_eq!(
         explicit_envs(&spec),
-        [
-            set("DOCKER_SANDBOXES_DISABLE_UNLEASH"),
-            set("SBX_NO_TELEMETRY")
-        ]
+        [set("DOCKER_SANDBOXES_DISABLE_UNLEASH")]
     );
 }
 
@@ -1099,8 +1093,5 @@ fn a_relayed_command_that_outlives_its_limit_is_ended_and_reported() -> Checked 
 fn ssh_settings_keep_the_callers_feature_flag_environment_instead_of_disabling_it() {
     let spec = CommandSpec::probe("sbx", &["settings", "get", "feature.ssh", "--json"])
         .env(EnvPolicy::SbxSsh);
-    assert_eq!(
-        explicit_envs(&spec),
-        [set("SBX_NO_TELEMETRY"), ("SSH_AUTH_SOCK".to_string(), None)]
-    );
+    assert_eq!(explicit_envs(&spec), [("SSH_AUTH_SOCK".to_string(), None)]);
 }
