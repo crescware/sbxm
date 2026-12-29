@@ -49,7 +49,21 @@ cd ~/Projects
 sbxm add git@github.com:<owner>/<repository>.git
 ```
 
-sbxm creates `<repository>.project/` there with a host clone and a Dockerfile. The first run also asks for the display language and the name and email your commits use.
+sbxm creates `<repository>.project/` there:
+
+```text
+<repository>.project/
+├── <repository>/       # the host clone
+└── .sbxm/
+    └── Dockerfile      # edit this to customize the sandbox
+```
+
+The first run also asks for the display language and the name and email your commits use. To use a different identity for one project, pass both options:
+
+```sh
+sbxm add git@github.com:<owner>/<repository>.git \
+  --git-user-name '<name>' --git-user-email '<email>'
+```
 
 To work on several tasks at once, ask for several independent worktrees:
 
@@ -64,7 +78,7 @@ Create a personal access token for the repository:
 - a fine-grained token needs **Contents: read and write** and **Metadata: read**;
 - a classic token needs the `repo` scope.
 
-`sbxm add` prints an `sbx secret set-custom` command for the project. Replace `<token>` in it with your token and run it. The token stays with the secret proxy and never enters the sandbox.
+`sbxm add` prints an `sbx secret set-custom` command for the project. Replace `<token>` in it with your token and run it. The token never enters the sandbox: tools inside it see only a placeholder, which the secret proxy outside replaces with the token in requests to GitHub.
 
 ### 4. Open the sandbox
 
@@ -73,6 +87,14 @@ sbxm open <owner>/<repository>
 ```
 
 The first `open` builds the sandbox and connects to it over SSH. If it is interrupted, run `open` again to continue. Later runs start the sandbox if needed and connect.
+
+Inside the sandbox, each worktree has its own directory, numbered from 0:
+
+```text
+/home/agent/work/<repository>/<repository>.tree-0
+/home/agent/work/<repository>/<repository>.tree-1
+...
+```
 
 ## Daily use
 
@@ -83,7 +105,7 @@ sbxm ls
 # Inspect one project and see what to do next
 sbxm status <project-id>
 
-# Connect, starting in the first managed worktree
+# Connect, starting in the first managed worktree (tree-0)
 sbxm open <project-id> -i 0
 
 # Stop without deleting
@@ -95,14 +117,17 @@ In an interactive terminal, you can omit the project ID and choose from a list.
 ## Change a project
 
 ```sh
-# Rebuild the sandbox after editing the project's Dockerfile
+# Rebuild the sandbox after editing .sbxm/Dockerfile
 sbxm rebuild <project-id>
 
 # Add worktrees without rebuilding
 sbxm apply <project-id> --worktrees 4
 
-# Place a host file in every sandbox
+# Declare a host file to place in every sandbox
 sbxm files add ~/.claude/CLAUDE.md
+
+# Place declared files in an existing sandbox, also after changing them on the host
+sbxm apply <project-id> --files
 
 # See how to replace an expiring GitHub token
 sbxm guide credential-rotation <project-id>
@@ -133,6 +158,23 @@ sbxm destroy <project-id>
 This deletes the sandbox, sbxm's project metadata, and the sandbox's GitHub token registration. The host clone and Dockerfile are kept. sbxm checks for unsaved work, shows what will be removed, and asks for confirmation first.
 
 `--force` skips those checks and the confirmation. Use it only when nothing inside the sandbox needs to be preserved. See [Tear down safely](https://crescware.github.io/sbxm/guides/teardown/).
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `sbxm add` | Register a GitHub repository, or one on this host with `--local` |
+| `sbxm open` | Connect to a sandbox, building or starting it if needed |
+| `sbxm stop` | Stop sandboxes without deleting them |
+| `sbxm ls` | List projects and sandboxes with their states |
+| `sbxm status` | Inspect the host or a project without changing it |
+| `sbxm guide` | Show the steps for a maintenance task, such as replacing a token |
+| `sbxm files` | Manage the host files placed in every sandbox, or bring back edits made in one |
+| `sbxm apply` | Place declared files or add worktrees without rebuilding |
+| `sbxm sync` | Exchange commits with a repository added with `--local` |
+| `sbxm repair` | Resume an interrupted setup, or reconnect a project whose directory was moved or deleted |
+| `sbxm rebuild` | Recreate a sandbox from its Dockerfile |
+| `sbxm destroy` | Delete a sandbox and stop managing the project |
 
 ## Learn more
 
