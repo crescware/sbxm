@@ -15,6 +15,7 @@ export const sidebar = [
 			{ slug: 'guides/worktrees' },
 			{ slug: 'guides/custom-image' },
 			{ slug: 'guides/configuration-files' },
+			{ slug: 'guides/disk-space' },
 			{ slug: 'guides/local-repository' },
 			{ slug: 'guides/teardown' },
 		],
@@ -33,6 +34,7 @@ export const sidebar = [
 			{ slug: 'reference/cli/stop', label: 'stop' },
 			{ slug: 'reference/cli/ls', label: 'ls' },
 			{ slug: 'reference/cli/status', label: 'status' },
+			{ slug: 'reference/cli/guide', label: 'guide' },
 			{ slug: 'reference/cli/destroy', label: 'destroy' },
 			{ slug: 'reference/cli/global-options' },
 			{ slug: 'reference/status-values' },
@@ -46,6 +48,7 @@ export const sidebar = [
 		items: [
 			{ slug: 'troubleshooting' },
 			{ slug: 'troubleshooting/host' },
+			{ slug: 'troubleshooting/ssh' },
 			{ slug: 'troubleshooting/project' },
 			{ slug: 'troubleshooting/safety-refusals' },
 		],

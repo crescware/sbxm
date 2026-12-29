@@ -64,6 +64,10 @@ sbx secret set-custom --sandbox <sandbox> \
 
 Replace `<sandbox>` and `<token>` with the values from your project setup. The real token remains with the Docker Sandboxes secret proxy. Do not commit it, put it in `config.yaml`, or paste it into a public issue.
 
+A custom secret is used rather than the built-in `github` service of Docker Sandboxes because that service's preset treats a token by its shape and does not inject a classic personal access token. Both classic and fine-grained tokens work through a custom secret.
+
+That built-in service still fills `GH_TOKEN` and `GITHUB_TOKEN` in every sandbox with a sentinel of its own, even when no token is stored for it. sbxm overrides both with the placeholder in a file the login shell reads, so `gh` inside the sandbox authenticates through the same proxy as git.
+
 ## 5. Open the project
 
 ```sh
@@ -79,8 +83,8 @@ In an interactive terminal, you can omit the project ID. sbxm shows one prompt: 
 Managed worktrees are located at paths like:
 
 ```text
+/home/agent/work/<repository>/<repository>.tree-0
 /home/agent/work/<repository>/<repository>.tree-1
-/home/agent/work/<repository>/<repository>.tree-2
 ```
 
 ## More control

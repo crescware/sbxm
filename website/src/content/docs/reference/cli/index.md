@@ -9,6 +9,10 @@ Commands that use Docker Sandboxes (`open`, `apply`, `sync`, `files pull`, `repa
 
 `open` and `rebuild` also check that Docker Engine is running before project selection, including when you give an explicit project ID. If it does not answer, they report `docker-unreachable`.
 
+## Selecting a project
+
+In an interactive terminal, omit the project ID to choose from a list. Typing narrows the list to the project IDs that contain the typed letters, ignoring case; Backspace erases the last letter, and Enter is refused while nothing matches. In a list that accepts several projects, a selection made before narrowing stays selected. In a non-interactive terminal, provide the project ID.
+
 ## Lifecycle
 
 | Command | Purpose |
@@ -20,6 +24,7 @@ Commands that use Docker Sandboxes (`open`, `apply`, `sync`, `files pull`, `repa
 | [`status`](./status/) | Show host or project status without changing it |
 | [`apply`](./apply/) | Apply declared files or add managed worktrees |
 | [`sync`](./sync/) | Sync the host repository and the sandbox of a project added with `--local`, by Git's own rules |
+| [`guide`](./guide/) | Show state-aware next steps for a maintenance goal without changing the project |
 | [`files`](./files/) | Declare host files to place in every sandbox, list them, or remove a declaration |
 | [`rebuild`](./rebuild/) | Rebuild a project sandbox from its Dockerfile; the old writable layer is lost |
 | [`stop`](./stop/) | Stop one or more project sandboxes without deleting them |

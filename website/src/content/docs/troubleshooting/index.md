@@ -13,5 +13,6 @@ sbxm refuses a mutation when ownership, external state, or user intent cannot be
 ## Choose a scope
 
 - [Diagnose the host](./host/) — platform, Docker, login, network, and SSH.
+- [Restore SSH access](./ssh/) — SSH configuration, endpoint settings, and connection failures.
 - [Diagnose a project](./project/) — registry, image, sandbox, secret, repository, and worktree.
 - [Resolve safety refusals](./safety-refusals/) — dirty work, collisions, active sessions, and ownership.
