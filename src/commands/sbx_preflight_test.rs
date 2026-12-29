@@ -445,10 +445,16 @@ fn authenticated_commands_reach_selection_and_can_be_canceled() -> Checked {
         );
         assert!(!screen.drawn().is_empty(), "{command:?}");
         // hostのgitを使うcommandは、loginの後、選択の前にgitのversionも確かめる。
-        let expected: &[&str] = if matches!(command, Command::Ls | Command::Guide(_)) {
-            &["sbx version", "sbx ls --json"]
-        } else {
-            &["sbx version", "sbx ls --json", "git --version"]
+        // どの案件でもDocker Engineが要るcommandは、続けてその疎通も確かめる。
+        let expected: &[&str] = match command {
+            Command::Ls | Command::Guide(_) => &["sbx version", "sbx ls --json"],
+            Command::Open(_) | Command::Rebuild(_) => &[
+                "sbx version",
+                "sbx ls --json",
+                "git --version",
+                "docker version --format {{.Server.Version}}",
+            ],
+            _ => &["sbx version", "sbx ls --json", "git --version"],
         };
         assert_eq!(*host.calls.borrow(), expected, "{command:?}");
     }

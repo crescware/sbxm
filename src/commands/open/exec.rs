@@ -1,7 +1,7 @@
 //! `open`の実行と出力。
 
 use crate::boundary::host::HostEnvironment;
-use crate::design::{Document, Inline, PromptUi, Ui, Warning};
+use crate::design::{Document, Inline, ProgressSink, PromptUi, Ui, Warning};
 use crate::diagnostics::ExitCode;
 use crate::msg;
 
@@ -29,6 +29,12 @@ pub fn exec(
     if let Err(error) =
         crate::support::git_cli::require_supported_version(context.location, host, ui)
     {
+        return report(ui, &error);
+    }
+    // どの案件でもDocker Engineが要る。止まっていると分かるなら、選ばせる前に伝える。
+    // 選択やlockを待つ間にも止まりうるため、lockを取った後の確認も省かない。
+    ui.step(msg!("progress-inspect-docker"));
+    if let Err(error) = crate::support::docker::require_reachable(host) {
         return report(ui, &error);
     }
     let prepared = match super::prepare_connection(args, context, &config, host, prompt, ui) {

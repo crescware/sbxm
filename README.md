@@ -142,6 +142,8 @@ Inside the sandbox, worktrees are located at:
 
 `open`, `apply`, `repair`, `rebuild`, `stop`, `destroy`, `ls`, `guide`, and project or interactive `status` check Docker Sandboxes authentication before selecting a project. If sign-in is required, sbxm reports `sbx-login-missing` and asks you to run `sbx login`. `status --global` remains available to diagnose login and other host requirements together. `add` does not require Docker Sandboxes login.
 
+`open` and `rebuild` also check that Docker Engine is running before selecting a project. If it does not answer, sbxm reports `docker-unreachable` and asks you to start Docker Desktop.
+
 ```sh
 # See every managed project and its sandbox state
 sbxm ls

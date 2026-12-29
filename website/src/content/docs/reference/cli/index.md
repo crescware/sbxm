@@ -7,6 +7,8 @@ sbxm manages a project from registration through teardown. The command surface i
 
 Commands that use Docker Sandboxes (`open`, `apply`, `sync`, `files pull`, `repair`, `rebuild`, `stop`, `destroy`, `ls`, and project or interactive `status`) check authentication before project selection or confirmation. If sign-in is required, they report `sbx-login-missing` and show `sbx login`. An explicit project ID or `destroy --force` also requires this check. `add` does not require Docker Sandboxes login; `status --global` reports login alongside the other host checks even when signed out.
 
+`open` and `rebuild` also check that Docker Engine is running before project selection, including when you give an explicit project ID. If it does not answer, they report `docker-unreachable`.
+
 ## Lifecycle
 
 | Command | Purpose |

@@ -130,6 +130,8 @@ Sandbox内のworktreeは次の場所にあります。
 
 `open`、`apply`、`repair`、`rebuild`、`stop`、`destroy`、`ls`、`guide`と、案件指定または対話実行の`status`は、案件選択前にDocker Sandboxesの認証を確認します。未loginなら`sbx-login-missing`と`sbx login`の案内を表示して終了します。`status --global`は未loginでもほかのhost要件と合わせて診断でき、`add`はDocker Sandboxesへのloginを必要としません。
 
+`open`と`rebuild`は、案件選択前にDocker Engineが起動していることも確認します。応答がなければ`docker-unreachable`とDocker Desktopを起動する案内を表示して終了します。
+
 ```sh
 # 管理対象の全プロジェクトとSandboxの状態を表示する
 sbxm ls
