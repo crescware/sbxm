@@ -10,7 +10,7 @@ English: [README.md](../README.md)
 
 - macOS 14以降を搭載したApple silicon Mac
 - Docker Engineが起動しているDocker Desktop
-- **[Docker Sandboxes CLI 0.57.0以降](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.57.0以降](https://docs.docker.com/ai/sandboxes/get-started/)**（`sbx login`でログイン済みであること）
 - Git 2.36以降と、SSH
 - 管理対象のrepositoryごとに発行したGitHub personal access token
 
@@ -127,8 +127,6 @@ Sandbox内のworktreeは次の場所にあります。
 ```
 
 ## 日常的な操作
-
-`open`、`apply`、`repair`、`rebuild`、`stop`、`destroy`、`ls`、`guide`と、案件指定または対話実行の`status`は、案件選択前にDocker Sandboxesの認証を確認します。未loginなら`sbx-login-missing`と`sbx login`の案内を表示して終了します。`status --global`は未loginでもほかのhost要件と合わせて診断でき、`add`はDocker Sandboxesへのloginを必要としません。
 
 ```sh
 # 管理対象の全プロジェクトとSandboxの状態を表示する

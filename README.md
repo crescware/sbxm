@@ -20,13 +20,11 @@ The sandbox receives the Git identity and configuration files you choose, but no
 
 - macOS 14 or later on Apple silicon
 - Docker Desktop with a running Docker Engine
-- **[Docker Sandboxes CLI 0.57.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**
+- **[Docker Sandboxes CLI 0.57.0 or later](https://docs.docker.com/ai/sandboxes/get-started/)**, signed in with `sbx login`
 - Git 2.36 or later, and SSH
 - A GitHub personal access token for each repository you want to manage
 
 Run `sbxm status --global` to check these requirements and the Docker Sandboxes environment. Every other command that uses Docker Sandboxes checks the CLI version first and stops before doing anything else when it is older than the version above. Every command that uses Git on the host checks the Git version the same way. Once a check has passed, sbxm records that executable in `~/.sbxm/host-tools.yaml` and skips the check while the executable stays unchanged. A changed executable is checked again. `status` reuses existing records but does not create or update them.
-
-Before project selection, sbxm checks Docker Sandboxes sign-in and briefly retries temporary failures. You can cancel the check with Ctrl-C.
 
 If Docker Sandboxes is temporarily unavailable after the host wakes, sbxm waits briefly when it expects to resume soon. Otherwise, it shows an approximate time to try again and exits.
 
@@ -139,8 +137,6 @@ Inside the sandbox, worktrees are located at:
 ```
 
 ## Daily use
-
-`open`, `apply`, `repair`, `rebuild`, `stop`, `destroy`, `ls`, `guide`, and project or interactive `status` check Docker Sandboxes authentication before selecting a project. If sign-in is required, sbxm reports `sbx-login-missing` and asks you to run `sbx login`. `status --global` remains available to diagnose login and other host requirements together. `add` does not require Docker Sandboxes login.
 
 ```sh
 # See every managed project and its sandbox state
