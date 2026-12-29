@@ -11,7 +11,11 @@ mod command;
 mod command_line_values;
 mod context;
 pub mod destroy;
+#[cfg(test)]
+#[path = "docker_preflight_test.rs"]
+mod docker_preflight_test;
 pub mod files;
+
 #[cfg(test)]
 #[path = "git_preflight_test.rs"]
 mod git_preflight_test;

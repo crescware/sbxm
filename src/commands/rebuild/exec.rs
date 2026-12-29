@@ -6,7 +6,7 @@
 use std::ops::ControlFlow;
 
 use crate::boundary::host::HostEnvironment;
-use crate::design::{PromptUi, Ui, Warning};
+use crate::design::{ProgressSink, PromptUi, Ui, Warning};
 use crate::diagnostics::ExitCode;
 use crate::msg;
 use crate::project::ProjectId;
@@ -36,6 +36,12 @@ pub fn exec(
     if let Err(error) =
         crate::support::git_cli::require_supported_version(context.location, host, ui)
     {
+        return report(ui, &error);
+    }
+    // どの案件でもDocker Engineが要る。止まっていると分かるなら、選ばせる前に伝える。
+    // 選択やlockを待つ間にも止まりうるため、lockを取った後の確認も省かない。
+    ui.step(msg!("progress-inspect-docker"));
+    if let Err(error) = crate::support::docker::require_reachable(host) {
         return report(ui, &error);
     }
     // hostへ保存してから準備をやり直す場合に、対象を選び直させない。

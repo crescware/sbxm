@@ -358,6 +358,21 @@ fn without_sandboxes(bin: &Path) -> Checked<()> {
     )
 }
 
+/// Docker Engineの疎通の確認にだけ答える`docker`を置く。
+fn with_docker_engine(bin: &Path) -> Checked<()> {
+    install_fake_tool(
+        bin,
+        "docker",
+        r#"if [ "$*" = "version --format {{.Server.Version}}" ]; then
+    printf '27.0.3\n'
+    exit 0
+fi
+printf 'docker is not available to this test\n' >&2
+exit 1
+"#,
+    )
+}
+
 /// global scopeにGitHub custom secretが1件あるhostとして答える`sbx`を足す。
 fn with_global_github_secret(bin: &Path) -> Checked<()> {
     install_fake_tool(
@@ -794,6 +809,7 @@ fn a_missing_project_directory_is_called_out_before_unregistering() -> Checked {
 fn typing_narrows_the_open_prompt_and_only_a_matching_project_can_be_confirmed() -> Checked {
     let (home, base, bin) = home_with_two_projects()?;
     without_sandboxes(&bin)?;
+    with_docker_engine(&bin)?;
 
     let mut session = Session::start(home.path(), &base, &bin, &["open"])?;
     session.wait_for("Which project do you want to open?")?;
@@ -819,7 +835,7 @@ fn typing_narrows_the_open_prompt_and_only_a_matching_project_can_be_confirmed()
         0,
         "the hidden project is not what Enter confirmed: {text}"
     );
-    // 接続はこのhostにDockerが無いため進まない。promptが答えられたことだけを確かめる。
+    // 接続はこのhostにsshが無いため進まない。promptが答えられたことだけを確かめる。
     assert_ne!(
         ended.code, 130,
         "the prompt was answered, not cancelled: {text}"
